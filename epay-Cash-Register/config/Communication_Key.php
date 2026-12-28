@@ -1,1 +1,0 @@
-<?$ckey="defaultkey"?>

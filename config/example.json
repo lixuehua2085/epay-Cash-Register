@@ -1,0 +1,35 @@
+{
+  "environment": "production",
+  "public_base_url": "https://cashier.example.com",
+  "checkout_secret": "CHANGE_ME_GENERATE_RANDOM_SECRET",
+  "database": {
+    "dsn": "mysql:host=127.0.0.1;port=3306;dbname=cashier;charset=utf8mb4",
+    "user": "cashier",
+    "password": "CHANGE_ME"
+  },
+  "provider": {
+    "driver": "epay",
+    "pid": "1234",
+    "key": "CHANGE_ME_UPSTREAM_KEY",
+    "submit_url": "https://provider.example/submit.php",
+    "query_url": "https://provider.example/api.php",
+    "methods": ["alipay", "wxpay"]
+  },
+  "webhook_allowed_private_ips": [],
+  "apps": {
+    "business_a": {
+      "enabled": true,
+      "keys": {"key1": "CHANGE_ME_GENERATE_RANDOM_SECRET"},
+      "webhook_secret": "CHANGE_ME_GENERATE_ANOTHER_SECRET",
+      "webhook_url": "https://business-a.example/payment/webhook",
+      "return_url": "https://business-a.example/payment/return"
+    },
+    "business_b": {
+      "enabled": true,
+      "keys": {"key1": "CHANGE_ME_GENERATE_DIFFERENT_SECRET"},
+      "webhook_secret": "CHANGE_ME_GENERATE_ANOTHER_SECRET",
+      "webhook_url": "https://business-b.example/payment/webhook",
+      "return_url": "https://business-b.example/payment/return"
+    }
+  }
+}

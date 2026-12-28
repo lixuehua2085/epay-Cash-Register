@@ -1,0 +1,152 @@
+<?php
+declare(strict_types=1);
+namespace Cashier;
+
+final class App
+{
+    private Orders $orders;
+    private Auth $auth;
+
+    public function __construct(private Config $config, private Database $db)
+    {
+        $this->orders = new Orders($config, $db);
+        $this->auth = new Auth($config, $db);
+    }
+
+    public function csrf(string $token, string $purpose): string
+    {
+        return hash_hmac('sha256', $purpose . "\n" . $token, $this->config->checkoutSecret);
+    }
+
+    private function checkCsrf(string $token, string $purpose, array $form): void
+    {
+        if (!isset($form['csrf']) || !hash_equals($this->csrf($token, $purpose), $form['csrf'])) {
+            throw new HttpError(403, 'invalid_csrf');
+        }
+    }
+
+    private function returnToApp(array $order): Response
+    {
+        $url = $this->config->apps[$order['app_id']]['return_url'] ?? '';
+        if ($url !== '') {
+            return Response::redirect(Url::addQuery($url, ['order_id' => $order['id'],
+                'merchant_order_no' => $order['merchant_order_no']]));
+        }
+        return Response::html(View::message($order['status'] === 'paid' ? '支付已确认' : '正在确认支付',
+            '请以业务系统查询到的订单状态为准。'));
+    }
+
+    public function handle(Request $request): Response
+    {
+        [$path, $query] = array_pad(explode('?', $request->target, 2), 2, '');
+        $method = $request->method;
+        if ($path === '/healthz' && $method === 'GET' && $query === '') {
+            $this->db->pdo->query('SELECT 1');
+            return Response::json(['status' => 'ok']);
+        }
+        if (str_starts_with($path, '/v1/')) {
+            if ($query !== '' || str_contains($request->target, '?')) {
+                throw new HttpError(400, 'query_not_allowed');
+            }
+            if ($path === '/v1/orders' && $method === 'POST') {
+                $app = $this->auth->authenticate($request);
+                [$order, $created] = $this->orders->create($app, $request->headers['idempotency-key'] ?? '',
+                    $request->json());
+                return Response::json($order, $created ? 201 : 200);
+            }
+            if (preg_match('~^/v1/orders/([a-f0-9]{32})$~D', $path, $m) && $method === 'GET') {
+                if ($request->body !== '' || isset($request->headers['idempotency-key'])) {
+                    throw new HttpError(400, 'unexpected_request_data');
+                }
+                $app = $this->auth->authenticate($request);
+                return Response::json($this->orders->forApp($app, $m[1]));
+            }
+            throw new HttpError(404, 'route_not_found');
+        }
+        if (preg_match('~^/checkout/([^/]+)$~D', $path, $m) && $query === '') {
+            $token = $m[1];
+            if ($method === 'GET') {
+                $order = $this->orders->checkoutOrder($token);
+                return Response::html(View::checkout($order, $this->config->provider['methods'],
+                    $this->csrf($token, 'checkout-post-v1')));
+            }
+            if ($method === 'POST') {
+                $form = Form::fromPost($request);
+                $this->checkCsrf($token, 'checkout-post-v1', $form);
+                $order = $this->orders->selectMethod($token, $form['method'] ?? '');
+                if ($this->config->provider['driver'] === 'demo') {
+                    return Response::html(View::demo($order, $this->csrf($token, 'demo-confirm-v1'),
+                        '/demo/confirm/' . $token));
+                }
+                $form = (new EpayProvider($this->config))->checkout($order, $order['payment_method']);
+                return Response::html(View::providerForm($form));
+            }
+            throw new HttpError(405, 'method_not_allowed');
+        }
+        if ($this->config->provider['driver'] === 'demo' &&
+            preg_match('~^/demo/confirm/([^/]+)$~D', $path, $m) && $query === '' && $method === 'POST') {
+            $token = $m[1];
+            $form = Form::fromPost($request);
+            $this->checkCsrf($token, 'demo-confirm-v1', $form);
+            $order = $this->orders->checkoutOrder($token);
+            if ($order['payment_method'] === null) {
+                throw new HttpError(409, 'payment_method_required');
+            }
+            $this->orders->confirm(['order_id' => $order['id'], 'method' => $order['payment_method'],
+                'amount_minor' => (int)$order['amount_minor'], 'provider_trade_no' => 'demo_' . $order['id']]);
+            return $this->returnToApp($this->orders->find($order['id']));
+        }
+        if (in_array($path, ['/pay/epay/notify', '/pay/epay/return'], true) &&
+            $this->config->provider['driver'] === 'epay') {
+            if ($method === 'GET' && $request->body === '') {
+                $fields = Form::parse($query);
+            } elseif ($method === 'POST' && $query === '') {
+                $fields = Form::fromPost($request);
+            } else {
+                throw new HttpError(400, 'invalid_provider_request');
+            }
+            $payment = (new EpayProvider($this->config))->verify($fields);
+            if ($path === '/pay/epay/notify') {
+                if ($payment !== null) {
+                    $this->orders->confirm($payment);
+                }
+                return Response::text('success');
+            }
+            if ($payment === null) {
+                return Response::html(View::message('支付待确认', '请返回业务系统查询订单状态。'));
+            }
+            $order = $this->orders->find($payment['order_id']);
+            if ((int)$order['amount_minor'] !== $payment['amount_minor'] ||
+                $order['payment_method'] !== $payment['method']) {
+                throw new HttpError(409, 'payment_mismatch');
+            }
+            // A browser return never changes payment state.
+            return $this->returnToApp($order);
+        }
+        throw new HttpError(404, 'route_not_found');
+    }
+
+    public function respond(Request $request): Response
+    {
+        try {
+            return $this->handle($request);
+        } catch (HttpError $e) {
+            $path = explode('?', $request->target, 2)[0];
+            if (str_starts_with($path, '/v1/')) {
+                return Response::json(['error' => ['code' => $e->errorCode]], $e->status);
+            }
+            if ($path === '/pay/epay/notify') {
+                return Response::text('fail', $e->status);
+            }
+            return Response::html(View::message('请求未完成', '请检查订单状态或联系业务方。'), $e->status);
+        } catch (\Throwable $e) {
+            $path = explode('?', $request->target, 2)[0];
+            error_log('cashier internal error: ' . get_class($e));
+            if (str_starts_with($path, '/v1/')) {
+                return Response::json(['error' => ['code' => 'internal_error']], 500);
+            }
+            return $path === '/pay/epay/notify' ? Response::text('fail', 500) :
+                Response::html(View::message('暂时无法处理', '请稍后重试。'), 500);
+        }
+    }
+}

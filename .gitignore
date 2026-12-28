@@ -1,0 +1,6 @@
+/var/*
+!/var/.gitkeep
+/config/local.json
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal

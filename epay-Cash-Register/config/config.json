@@ -1,7 +1,0 @@
-{
-    "web_name": "收银台",
-    "alipay_payment_status": "hidden",
-    "wxpay_payment_status": "hidden",
-    "qqpay_payment_status": "hidden",
-    "ysfpay_payment_status": "hidden"
-}

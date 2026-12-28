@@ -1,0 +1,71 @@
+<?php
+declare(strict_types=1);
+namespace Cashier;
+
+final class View
+{
+    public static function escape(string $s): string
+    {
+        return htmlspecialchars($s, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    }
+
+    public static function page(string $title, string $content): string
+    {
+        return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' .
+            '<meta name="viewport" content="width=device-width, initial-scale=1">' .
+            '<meta name="referrer" content="no-referrer"><title>' . self::escape($title) .
+            '</title><link rel="stylesheet" href="/checkout.css"><script src="/submit.js" defer></script>' .
+            '</head><body><main class="shell">' . $content . '</main></body></html>';
+    }
+
+    public static function checkout(array $order, array $methods, string $csrf): string
+    {
+        $labels = ['alipay' => '支付宝', 'wxpay' => '微信支付', 'qqpay' => 'QQ 支付', 'bank' => '云闪付'];
+        $buttons = '';
+        foreach ($methods as $method) {
+            if ($order['payment_method'] !== null && $order['payment_method'] !== $method) {
+                continue;
+            }
+            $label = $labels[$method] ?? $method;
+            $buttons .= '<button class="method" type="submit" name="method" value="' . self::escape($method) .
+                '"><span>' . self::escape($label) . '</span><span aria-hidden="true">→</span></button>';
+        }
+        return self::page('订单支付', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
+            '<h1>确认订单</h1><p class="amount"><span>¥</span> ' .
+            self::escape(Money::decimal((int)$order['amount_minor'])) . '</p>' .
+            '<dl class="details"><div><dt>商品</dt><dd>' . self::escape($order['name']) . '</dd></div>' .
+            '<div><dt>业务订单号</dt><dd>' . self::escape($order['merchant_order_no']) . '</dd></div></dl>' .
+            '<form method="post"><fieldset><legend>选择支付方式</legend><input type="hidden" name="csrf" value="' .
+            self::escape($csrf) . '">' . $buttons . '</fieldset></form>' .
+            '<p class="hint">支付方式一旦选定，本订单将使用该方式。支付结果以服务端确认为准。</p></section>');
+    }
+
+    public static function providerForm(array $form): string
+    {
+        $fields = '';
+        foreach ($form['fields'] as $key => $value) {
+            $fields .= '<input type="hidden" name="' . self::escape($key) . '" value="' .
+                self::escape($value) . '">';
+        }
+        return self::page('前往支付', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
+            '<h1>前往支付</h1><p class="hint">正在打开上游支付页面。若页面没有跳转，请点击继续。</p>' .
+            '<form id="provider-form" method="post" action="' . self::escape($form['action']) . '">' .
+            $fields . '<button class="primary" type="submit">继续支付</button></form></section>');
+    }
+
+    public static function demo(array $order, string $csrf, string $action): string
+    {
+        return self::page('模拟支付', '<section class="card"><p class="eyebrow">DEVELOPMENT / 本地演示</p>' .
+            '<h1>模拟上游支付</h1><p class="amount"><span>¥</span> ' .
+            self::escape(Money::decimal((int)$order['amount_minor'])) .
+            '</p><p class="hint">此页面仅用于开发环境，不会发生真实付款。</p>' .
+            '<form method="post" action="' . self::escape($action) . '"><input type="hidden" name="csrf" value="' .
+            self::escape($csrf) . '"><button class="primary" type="submit">模拟支付成功</button></form></section>');
+    }
+
+    public static function message(string $title, string $message): string
+    {
+        return self::page($title, '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p><h1>' .
+            self::escape($title) . '</h1><p class="hint">' . self::escape($message) . '</p></section>');
+    }
+}
