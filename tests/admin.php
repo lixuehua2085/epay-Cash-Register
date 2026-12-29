@@ -126,6 +126,40 @@ test('provider revisions preserve old order callbacks after rotation', function 
     });
 });
 
+test('payment proxy settings require admin confirmation and are versioned for new orders', function () {
+    withAdminFixture(function (Config $config, Database $db, string $path, int $actor) {
+        $auth = new AdminAuth($config, $db, SecretBox::fromFile($config->adminKeyFile));
+        $user = $db->pdo->query('SELECT * FROM admin_users LIMIT 1')->fetch();
+        $cookie = explode(';', $auth->start($user))[0];
+        $session = $auth->session(adminRequest('GET', '/admin/provider', [], $cookie));
+        $app = new App($config, $db);
+        $page = $app->respond(adminRequest('GET', '/admin/provider', [], $cookie));
+        check(str_contains($page->body, 'provider_proxy_save') && str_contains($page->body, 'name="page_proxy_enabled"'));
+        $orders = new Orders($config, $db);
+        [$old] = $orders->create('app_a', 'idem-proxy-old', ['merchant_order_no' => 'proxy-old', 'name' => '旧订单', 'amount_minor' => 123]);
+        $form = ['action' => 'provider_proxy_save', 'revision' => '0', 'password' => 'wrong',
+            'csrf' => $session['csrf'], 'page_proxy_enabled' => '1',
+            'page_proxy_replacements' => '[{"find":"旧文字","replace":"新文字"}]'];
+        check($app->respond(adminRequest('POST', '/admin/action', $form, $cookie))->status === 403);
+        $form['password'] = 'test-admin-password';
+        $result = $app->respond(adminRequest('POST', '/admin/action', $form, $cookie));
+        check($result->status === 303 && str_starts_with($result->headers['Location'], '/admin/provider'));
+        $next = Config::load($path);
+        check($next->provider['page_proxy_enabled'] === true);
+        check($next->provider['page_proxy_replacements'][0]['replace'] === '新文字');
+        $orders = new Orders($next, $db);
+        [$new] = $orders->create('app_a', 'idem-proxy-new', ['merchant_order_no' => 'proxy-new', 'name' => '新订单', 'amount_minor' => 123]);
+        check(($orders->providerConfig($old['order_id'])->provider['page_proxy_enabled'] ?? false) === false);
+        check($orders->providerConfig($new['order_id'])->provider['page_proxy_enabled'] === true);
+        $ops = new AdminOperations($next, $db);
+        foreach (['{}', 'null', '[{"find":"","replace":"x"}]', 'not-json'] as $bad) {
+            expectError(fn() => $ops->update('provider_proxy_save', ['page_proxy_replacements' => $bad], 1, $actor), 400);
+        }
+        $ops->update('provider_proxy_save', ['page_proxy_replacements' => '[]'], 1, $actor);
+        check(Config::load($path)->provider['page_proxy_enabled'] === false);
+    });
+});
+
 test('admin reconciliation checks upstream amount and requeues only dead notifications', function () {
     withAdminFixture(function (Config $config, Database $db, string $path, int $actor) {
         $orders = new Orders($config, $db);

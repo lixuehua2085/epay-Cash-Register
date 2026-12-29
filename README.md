@@ -29,6 +29,7 @@ flowchart LR
 - 主动查单、MySQL 建表脚本及 SQLite 本地测试
 - 独立 Python 测试业务，演示服务端建单、查单与通知去重
 - 可选管理员后台，支持订单查询、上游查单补单、通知重投、业务密钥轮换与上游设置
+- 实验性静态支付页面代理，可在后台按需开启和配置字面替换规则
 
 ## 本地体验
 
@@ -49,7 +50,7 @@ php bin/demo-order.php
 
 ## 部署网关
 
-生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。启用管理员后台还需要 PHP OpenSSL 扩展。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
+生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。启用管理员后台还需要 PHP OpenSSL 扩展。实验性支付页面代理还需要 PHP DOM 扩展。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
 
 1. 将 `config/example.json` 复制到 `var/config.json`，填写上游信息、数据库和各业务配置。每个业务的 API 密钥与通知密钥均应独立随机生成。
 2. 将配置文件权限限制为运行账户可读。使用独立配置路径时可设置 `GATEWAY_CONFIG`。
@@ -85,7 +86,7 @@ php tests/run.php
 python3 -m unittest discover -s examples/test-merchant -p 'test_*.py'
 ```
 
-PHP 测试使用 SQLite 和模拟签名。Python 测试使用临时数据库及模拟网关。测试不会访问真实支付上游。
+PHP 测试需要 PDO SQLite、cURL 和 DOM 扩展，使用模拟签名与页面响应。Python 测试使用临时数据库及模拟网关。测试不会访问真实支付上游。
 
 ## 项目结构
 

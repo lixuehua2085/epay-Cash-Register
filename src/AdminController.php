@@ -80,7 +80,8 @@ final class AdminController
                 if ($secrets !== []) {
                     return Response::html(AdminView::oneTime($session, $secrets));
                 }
-                return Response::redirect(($action === 'provider_save' ? '/admin/provider' : '/admin/apps') . '?notice=saved');
+                return Response::redirect((in_array($action, ['provider_save', 'provider_proxy_save'], true)
+                    ? '/admin/provider' : '/admin/apps') . '?notice=saved');
             }
             if ($request->method !== 'GET') {
                 throw new HttpError(405, 'method_not_allowed');

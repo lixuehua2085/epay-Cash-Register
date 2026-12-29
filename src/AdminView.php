@@ -256,6 +256,17 @@ final class AdminView
             self::field('查单地址', 'query_url', $p['query_url'] ?? '', 'url', false) .
             self::field('支付方式', 'methods', implode(',', $p['methods']), 'text', true, '多个方式使用英文逗号分隔。') .
             self::field('新上游密钥', 'provider_key', '', 'password', false, '留空保留当前密钥。'), '保存上游设置') . '</section>';
+        $rules = json_encode($p['page_proxy_replacements'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES |
+            JSON_THROW_ON_ERROR);
+        $body .= '<section class="card"><h2>实验性支付页面代理</h2>' .
+            '<p class="muted">由网关请求上游页面并展示静态内容。需要脚本、表单或跨域资源的页面请使用上游原支付页。</p>' .
+            self::form($session, 'provider_proxy_save', ['revision' => $config->settingsRevision],
+                '<label class="proxy-toggle"><input type="checkbox" name="page_proxy_enabled" value="1"' .
+                (($p['page_proxy_enabled'] ?? false) ? ' checked' : '') . '>启用支付页面代理</label>' .
+                '<label class="field"><span>文字或 HTML 片段替换</span><textarea name="page_proxy_replacements" rows="5" ' .
+                'maxlength="2048">' . self::e($rules) . '</textarea><small>填写 JSON 数组，按顺序进行字面替换。' .
+                '例如 [{"find":"原文字","replace":"新文字"}]。留空或填 [] 表示不替换。</small></label>',
+                '保存代理设置') . '</section>';
         return self::layout('上游设置', $body, $session, 'provider');
     }
 
@@ -295,6 +306,7 @@ final class AdminView
     {
         $messages = ['invalid_csrf' => '请求校验失败，请刷新页面后重试。', 'admin_rate_limited' => '尝试次数过多，请稍后再试。',
             'admin_password_incorrect' => '管理员密码错误。', 'settings_changed' => '配置已被其他会话更新，请刷新后重试。',
+            'proxy_dependencies_missing' => '启用代理需要 PHP DOM 和 cURL 扩展。',
             'invalid_settings' => '配置无效，请检查字段、地址及密钥。', 'app_exists' => '业务 ID 已存在。',
             'key_exists' => '密钥编号已存在。', 'app_not_found' => '业务不存在。', 'order_not_queryable' => '订单尚未发起上游支付，无法查单。',
             'query_not_configured' => '该订单的上游未配置查单地址。', 'upstream_query_failed' => '上游查单或金额核对失败，订单未被强制修改。',

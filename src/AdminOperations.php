@@ -62,6 +62,31 @@ final class AdminOperations
         $provider = $this->config->provider;
         $apps = $this->config->apps;
         $secrets = [];
+        if ($action === 'provider_proxy_save') {
+            if ($provider['driver'] !== 'epay' ||
+                (isset($form['page_proxy_enabled']) && $form['page_proxy_enabled'] !== '1')) {
+                throw new HttpError(400, 'invalid_settings');
+            }
+            $enabled = isset($form['page_proxy_enabled']);
+            if ($enabled && (!class_exists(\DOMDocument::class) || !extension_loaded('curl'))) {
+                throw new HttpError(400, 'proxy_dependencies_missing');
+            }
+            try {
+                $raw = $form['page_proxy_replacements'] ?? '[]';
+                if (!is_string($raw) || strlen($raw) > 2048 ||
+                    ($raw !== '' && !str_starts_with(ltrim($raw), '['))) {
+                    throw new \InvalidArgumentException('Invalid replacement input');
+                }
+                $rules = json_decode($raw === '' ? '[]' : $raw, true, 16, JSON_THROW_ON_ERROR);
+                $provider['page_proxy_enabled'] = $enabled;
+                $provider['page_proxy_replacements'] = $rules;
+                PaymentPageProxy::validateSettings($provider);
+            } catch (\JsonException|\InvalidArgumentException $e) {
+                throw new HttpError(400, 'invalid_settings');
+            }
+            $this->save($provider, $apps, $revision, $actor, $action, 'provider');
+            return [];
+        }
         if ($action === 'provider_save') {
             if ($provider['driver'] !== 'epay') {
                 throw new HttpError(400, 'invalid_settings');

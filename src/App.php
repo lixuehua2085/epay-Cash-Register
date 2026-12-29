@@ -7,7 +7,7 @@ final class App
     private Orders $orders;
     private Auth $auth;
 
-    public function __construct(private Config $config, private Database $db)
+    public function __construct(private Config $config, private Database $db, private ?PaymentPageProxy $pageProxy = null)
     {
         $this->orders = new Orders($config, $db);
         $this->auth = new Auth($config, $db);
@@ -79,14 +79,27 @@ final class App
             if ($method === 'POST') {
                 $form = Form::fromPost($request);
                 $this->checkCsrf($token, 'checkout-post-v1', $form);
+                if (isset($form['direct']) && $form['direct'] !== '1') {
+                    throw new HttpError(400, 'invalid_checkout');
+                }
+                $direct = isset($form['direct']);
                 $order = $this->orders->selectMethod($token, $form['method'] ?? '');
                 $providerConfig = $this->orders->providerConfig($order['id']);
                 if ($providerConfig->provider['driver'] === 'demo') {
                     return Response::html(View::demo($order, $this->csrf($token, 'demo-confirm-v1'),
                         '/demo/confirm/' . $token));
                 }
-                $form = (new EpayProvider($providerConfig))->checkout($order, $order['payment_method']);
-                return Response::html(View::providerForm($form));
+                $providerForm = (new EpayProvider($providerConfig))->checkout($order, $order['payment_method']);
+                if (($providerConfig->provider['page_proxy_enabled'] ?? false) === true && !$direct) {
+                    try {
+                        return ($this->pageProxy ?? new PaymentPageProxy())->render($providerForm, $providerConfig->provider);
+                    } catch (\RuntimeException|\InvalidArgumentException $e) {
+                        error_log('cashier payment page proxy unavailable: ' . get_class($e));
+                        return Response::html(View::proxyUnavailable($order['payment_method'],
+                            $this->csrf($token, 'checkout-post-v1')), 502);
+                    }
+                }
+                return Response::html(View::providerForm($providerForm));
             }
             throw new HttpError(405, 'method_not_allowed');
         }

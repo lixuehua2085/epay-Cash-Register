@@ -53,6 +53,16 @@ final class View
             $fields . '<button class="primary" type="submit">继续支付</button></form></section>');
     }
 
+    public static function proxyUnavailable(string $method, string $csrf): string
+    {
+        return self::page('支付页面暂不可用', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
+            '<h1>支付页面暂不可用</h1><p class="hint">上游页面无法通过实验代理显示。请先确认订单尚未支付，再选择继续。</p>' .
+            '<form method="post"><input type="hidden" name="csrf" value="' . self::escape($csrf) . '">' .
+            '<input type="hidden" name="method" value="' . self::escape($method) . '">' .
+            '<input type="hidden" name="direct" value="1">' .
+            '<button class="primary" type="submit">使用上游原支付页</button></form></section>');
+    }
+
     public static function demo(array $order, string $csrf, string $action): string
     {
         return self::page('模拟支付', '<section class="card"><p class="eyebrow">DEVELOPMENT / 本地演示</p>' .

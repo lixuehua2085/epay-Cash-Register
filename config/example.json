@@ -17,7 +17,9 @@
     "key": "CHANGE_ME_UPSTREAM_KEY",
     "submit_url": "https://provider.example/submit.php",
     "query_url": "https://provider.example/api.php",
-    "methods": ["alipay", "wxpay"]
+    "methods": ["alipay", "wxpay"],
+    "page_proxy_enabled": false,
+    "page_proxy_replacements": []
   },
   "webhook_allowed_private_ips": [],
   "apps": {

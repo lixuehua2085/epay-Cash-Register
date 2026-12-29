@@ -12,6 +12,7 @@ use Cashier\Money;
 use Cashier\NetworkPolicy;
 use Cashier\Orders;
 use Cashier\Outbox;
+use Cashier\PaymentPageProxy;
 use Cashier\Request;
 use Cashier\Url;
 use Cashier\WebhookSender;
@@ -48,7 +49,7 @@ function expectError(callable $fn, int $status): void
     }
     throw new RuntimeException('Expected HttpError');
 }
-function fixture(string $driver = 'epay'): array
+function fixture(string $driver = 'epay', array $providerOptions = [], ?PaymentPageProxy $proxy = null): array
 {
     $apps = [];
     foreach (['app_a' => 'a', 'app_b' => 'b'] as $id => $letter) {
@@ -63,12 +64,13 @@ function fixture(string $driver = 'epay'): array
             'submit_url' => 'https://provider.example.com/submit.php',
             'query_url' => 'https://provider.example.com/api.php'];
     }
+    $provider = array_replace($provider, $providerOptions);
     $config = new Config(['environment' => 'development', 'public_base_url' => 'http://127.0.0.1:8080',
         'checkout_secret' => str_repeat('c', 64), 'database' => ['dsn' => 'sqlite::memory:'],
         'provider' => $provider, 'apps' => $apps]);
     $db = new Database($config->database);
     $db->migrate();
-    return [$config, $db, new App($config, $db), new Orders($config, $db)];
+    return [$config, $db, new App($config, $db, $proxy), new Orders($config, $db)];
 }
 function signedRequest(Config $config, string $app, string $method, string $path, string $body = '',
     string $idem = '', ?int $time = null, ?string $nonce = null): Request
@@ -311,6 +313,7 @@ test('demo payment is explicitly local and uses the same order flow', function (
         ['csrf' => $app->csrf($token, 'demo-confirm-v1')]))->status === 409);
 });
 
+require __DIR__ . '/page-proxy.php';
 require __DIR__ . '/admin.php';
 
 echo "$passed passed, $failed failed\n";

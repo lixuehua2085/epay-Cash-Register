@@ -254,6 +254,8 @@ input:focus, select:focus, textarea:focus {
   box-shadow: var(--focus-ring);
 }
 textarea { resize: vertical; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.proxy-toggle { display: flex; align-items: center; gap: var(--spacing-8); font-weight: 500; }
+.proxy-toggle input { width: 20px; min-height: 20px; height: 20px; margin: 0; }
 button {
   min-height: 44px;
   padding: var(--spacing-8) var(--spacing-16);

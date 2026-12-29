@@ -79,6 +79,7 @@ final class Config
                 throw new \InvalidArgumentException('Demo provider requires a loopback development origin');
             }
         } elseif ($driver === 'epay') {
+            PaymentPageProxy::validateSettings($this->provider);
             foreach (['submit_url', 'query_url'] as $field) {
                 if ($field === 'query_url' && empty($this->provider[$field])) {
                     continue;
