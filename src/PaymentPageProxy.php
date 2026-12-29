@@ -31,6 +31,30 @@ final class PaymentPageProxy
         $this->transport = $transport === null ? null : \Closure::fromCallable($transport);
     }
 
+    // Only fixed categories and numeric codes may leave the proxy's exception boundary.
+    public static function failureCode(\Throwable $error): string
+    {
+        $message = $error->getMessage();
+        if (preg_match('/^Payment page HTTP status ([1-5][0-9]{2})$/D', $message, $m)) {
+            return 'http_' . $m[1];
+        }
+        if (preg_match('/^Payment page request failed \\(curl=([0-9]{1,3})\\)$/D', $message, $m)) {
+            return 'curl_' . $m[1];
+        }
+        return match ($message) {
+            'Cross-origin payment page resource' => 'cross_origin',
+            'Interactive payment pages require the provider page',
+            'Payment page has no static content' => 'interactive_page',
+            'Payment page request timed out' => 'timeout',
+            'Webhook DNS resolution failed', 'Webhook destination is not permitted' => 'destination',
+            'Unsupported payment page response' => 'unsupported_response',
+            'Unsupported payment page redirect' => 'redirect',
+            'Payment page image failed', 'Invalid payment page image',
+            'Unsupported payment page image', 'Invalid payment page stylesheet' => 'resource',
+            default => 'unexpected',
+        };
+    }
+
     public static function validateSettings(array $provider): void
     {
         if (array_key_exists('page_proxy_enabled', $provider) && !is_bool($provider['page_proxy_enabled'])) {
@@ -78,7 +102,10 @@ final class PaymentPageProxy
             $fields = null;
         }
         $type = strtolower(trim(explode(';', $result['type'] ?? '')[0]));
-        if ($result['status'] !== 200 || !in_array($type, ['text/html', 'application/xhtml+xml'], true)) {
+        if ($result['status'] !== 200) {
+            throw new \RuntimeException('Payment page HTTP status ' . (int)$result['status']);
+        }
+        if (!in_array($type, ['text/html', 'application/xhtml+xml'], true)) {
             throw new \RuntimeException('Unsupported payment page response');
         }
         $html = $result['body'];
@@ -185,11 +212,12 @@ final class PaymentPageProxy
         }
         curl_setopt_array($ch, $options);
         $ok = curl_exec($ch);
+        $errno = curl_errno($ch);
         $status = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
         $type = curl_getinfo($ch, CURLINFO_CONTENT_TYPE) ?: '';
         curl_close($ch);
         if ($ok === false) {
-            throw new \RuntimeException('Payment page request failed');
+            throw new \RuntimeException('Payment page request failed (curl=' . $errno . ')');
         }
         return compact('status', 'type', 'body', 'location');
     }

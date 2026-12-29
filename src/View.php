@@ -53,10 +53,19 @@ final class View
             $fields . '<button class="primary" type="submit">继续支付</button></form></section>');
     }
 
-    public static function proxyUnavailable(string $method, string $csrf): string
+    public static function proxyUnavailable(string $method, string $csrf, string $reason): string
     {
+        $details = match ($reason) {
+            'cross_origin' => '上游使用了跨域页面或资源。',
+            'interactive_page' => '上游页面需要脚本或表单，当前实验代理无法展示。',
+            'timeout', 'curl_28' => '网关请求上游超时。',
+            'destination' => '网关无法连接到允许的上游地址。',
+            'unsupported_response', 'redirect', 'resource' => '上游返回的页面或资源暂不受支持。',
+            default => '上游页面暂时无法通过代理显示。',
+        };
         return self::page('支付页面暂不可用', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
-            '<h1>支付页面暂不可用</h1><p class="hint">上游页面无法通过实验代理显示。请先确认订单尚未支付，再选择继续。</p>' .
+            '<h1>支付页面暂不可用</h1><p class="hint">' . self::escape($details) .
+            '请先确认订单尚未支付，再选择使用上游原支付页。</p><p class="hint">诊断编号 ' . self::escape($reason) . '</p>' .
             '<form method="post"><input type="hidden" name="csrf" value="' . self::escape($csrf) . '">' .
             '<input type="hidden" name="method" value="' . self::escape($method) . '">' .
             '<input type="hidden" name="direct" value="1">' .

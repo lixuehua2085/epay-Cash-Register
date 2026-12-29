@@ -99,9 +99,10 @@ final class App
                     try {
                         return ($this->pageProxy ?? new PaymentPageProxy())->render($providerForm, $providerConfig->provider);
                     } catch (\RuntimeException|\InvalidArgumentException $e) {
-                        error_log('cashier payment page proxy unavailable: ' . get_class($e));
+                        $reason = PaymentPageProxy::failureCode($e);
+                        error_log('cashier payment page proxy unavailable: reason=' . $reason . ' order=' . $order['id']);
                         return Response::html(View::proxyUnavailable($order['payment_method'],
-                            $this->csrf($token, 'checkout-post-v1')), 502);
+                            $this->csrf($token, 'checkout-post-v1'), $reason));
                     }
                 }
                 return Response::html(View::providerForm($providerForm));

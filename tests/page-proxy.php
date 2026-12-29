@@ -112,9 +112,16 @@ test('checkout proxy is opt-in and exposes an explicit direct fallback', functio
     $token = tokenOf($order);
     $response = $app->respond(formRequest('/checkout/' . $token,
         ['csrf' => $app->csrf($token, 'checkout-post-v1'), 'method' => 'alipay']));
-    check($response->status === 502 && str_contains($response->body, '使用上游原支付页'));
+    check($response->status === 200 && str_contains($response->body, '使用上游原支付页') &&
+        str_contains($response->body, 'http_503'));
     [$config, , $app] = fixture('epay', [], $proxy);
     $order = createOrder($config, $app);
     selectMethod($app, $order);
     check($calls === 1);
+});
+
+test('payment page proxy diagnostics expose only fixed codes', function () {
+    check(PaymentPageProxy::failureCode(new RuntimeException('Payment page request failed (curl=28)')) === 'curl_28');
+    check(PaymentPageProxy::failureCode(new RuntimeException('Cross-origin payment page resource')) === 'cross_origin');
+    check(PaymentPageProxy::failureCode(new RuntimeException('secret URL or credential')) === 'unexpected');
 });
