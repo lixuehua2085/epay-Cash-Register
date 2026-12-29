@@ -51,7 +51,7 @@ def sign_request(config, method, path, body=b"", idempotency=""):
                             nonce, idempotency, hashlib.sha256(body).hexdigest()))
     signature = hmac.new(config["api_secret"].encode(), canonical.encode(), hashlib.sha256).hexdigest()
     headers = {"X-App-Id": config["app_id"], "X-Key-Id": config["key_id"], "X-Timestamp": timestamp,
-               "X-Nonce": nonce, "X-Signature": signature}
+               "X-Nonce": nonce, "X-Signature": signature, "User-Agent": "PayTestMerchant/1.0"}
     if idempotency:
         headers["Idempotency-Key"] = idempotency
     if body:

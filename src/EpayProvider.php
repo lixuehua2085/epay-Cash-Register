@@ -95,7 +95,8 @@ final class EpayProvider
         $body = '';
         $options = [CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 10,
-            CURLOPT_PROXY => '', CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
+            CURLOPT_PROXY => '', CURLOPT_USERAGENT => 'PayGateway/1.0',
+            CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 65536) {
                     return 0;
                 }
