@@ -149,3 +149,31 @@ test('admin reconciliation checks upstream amount and requeues only dead notific
         check($db->pdo->query('SELECT state FROM outbox')->fetchColumn() === 'pending');
     });
 });
+
+test('admin pages retain accessible navigation, forms and local assets', function () {
+    withAdminFixture(function (Config $config, Database $db) {
+        $auth = new AdminAuth($config, $db, SecretBox::fromFile($config->adminKeyFile));
+        $user = $db->pdo->query('SELECT * FROM admin_users LIMIT 1')->fetch();
+        $cookie = explode(';', $auth->start($user))[0];
+        $app = new App($config, $db);
+        $pages = [
+            '/admin/orders' => ['订单管理', '订单列表', 'name="q"'],
+            '/admin/apps' => ['业务与密钥', 'app_create', 'key_add'],
+            '/admin/provider' => ['上游设置', 'provider_save', 'name="provider_key"'],
+            '/admin/audit' => ['操作记录', '最近操作', 'scope="col"'],
+            '/admin/account' => ['账号安全', 'password_change', 'name="new_password"'],
+        ];
+        foreach ($pages as $path => $expected) {
+            $response = $app->respond(adminRequest('GET', $path, [], $cookie));
+            check($response->status === 200);
+            foreach (array_merge($expected, ['class="desktop-nav"', 'class="mobile-menu"',
+                'aria-current="page"', '/admin.css?v=', '/admin.js?v=']) as $fragment) {
+                check(str_contains($response->body, $fragment), 'Missing page element ' . $fragment);
+            }
+            check(!str_contains($response->body, $config->provider['key']));
+        }
+        $login = $app->respond(adminRequest('GET', '/admin/login'));
+        check($login->status === 200 && str_contains($login->body, 'autocomplete="current-password"'));
+        check(!str_contains($login->body, 'class="desktop-nav"'));
+    });
+});

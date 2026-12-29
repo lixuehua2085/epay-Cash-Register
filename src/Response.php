@@ -33,7 +33,7 @@ final class Response
         header('Cache-Control: no-store');
         header('Referrer-Policy: no-referrer');
         header('X-Content-Type-Options: nosniff');
-        header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; " .
+        header("Content-Security-Policy: default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; " .
             "form-action 'self' https:; base-uri 'none'; frame-ancestors 'none'");
         foreach ($this->headers as $key => $value) {
             header($key . ': ' . $value);

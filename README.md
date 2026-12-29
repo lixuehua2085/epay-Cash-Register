@@ -109,3 +109,5 @@ docs/                       API 与部署文档
 ## 许可证
 
 [Apache License 2.0](LICENSE)
+
+自托管的 [Inter 字体](https://github.com/rsms/inter) 使用 [SIL Open Font License](public/inter-OFL.txt)。

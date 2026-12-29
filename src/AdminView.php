@@ -46,26 +46,74 @@ final class AdminView
             ($danger ? 'danger' : 'primary') . '" type="submit">' . self::e($button) . '</button></form>';
     }
 
+    private static function icon(string $name): string
+    {
+        $paths = [
+            'brand' => '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18M7 15h4"/>',
+            'orders' => '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>',
+            'amount' => '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M7 15h4"/>',
+            'notice' => '<path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>',
+            'menu' => '<path d="M4 7h16M4 12h16M4 17h16"/>',
+        ];
+        return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" ' .
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' .
+            ($paths[$name] ?? '') . '</svg>';
+    }
+
+    private static function metric(string $label, string $value, string $icon): string
+    {
+        return '<section class="card metric-card"><div class="metric-heading"><span>' . self::e($label) .
+            '</span><span class="icon-box">' . self::icon($icon) . '</span></div><strong>' .
+            self::e($value) . '</strong></section>';
+    }
+
+    private static function assetVersion(string $name): string
+    {
+        $root = dirname(__DIR__);
+        $file = is_file($root . '/web/' . $name) ? $root . '/web/' . $name : $root . '/public/' . $name;
+        return is_file($file) ? (string)filemtime($file) : '0';
+    }
+
     private static function layout(string $title, string $content, ?array $session = null, string $active = ''): string
     {
         $nav = '';
+        $user = '';
         if ($session) {
             foreach (['orders' => '订单管理', 'apps' => '业务与密钥', 'provider' => '上游设置',
                 'audit' => '操作记录', 'account' => '账号安全'] as $path => $label) {
                 $nav .= '<a href="/admin/' . $path . '"' . ($active === $path ? ' aria-current="page"' : '') .
                     '>' . self::e($label) . '</a>';
             }
-            $nav = '<nav aria-label="管理导航">' . $nav . '</nav><div class="nav-user"><span>' . self::e($session['username']) . '</span>' .
+            $links = $nav;
+            $nav = '<nav class="desktop-nav" aria-label="管理导航">' . $links . '</nav>' .
+                '<details class="mobile-menu"><summary>' . self::icon('menu') . '菜单</summary>' .
+                '<nav aria-label="移动端管理导航">' . $links . '</nav></details>';
+            $user = '<div class="nav-user"><span>' . self::e($session['username']) . '</span>' .
                 self::form($session, 'logout', [], '', '退出登录', false, false) . '</div>';
         }
+        $descriptions = [
+            '订单管理' => '查询订单状态，核对支付并处理业务通知。',
+            '订单详情' => '查看订单信息、支付状态与通知记录。',
+            '业务与密钥' => '管理各业务的接入地址、API 密钥和通知密钥。',
+            '上游设置' => '管理支付上游的商户信息与接口配置。',
+            '操作记录' => '查看管理员登录和配置变更记录。',
+            '账号安全' => '管理管理员账号的登录密码。',
+            '管理员登录' => '使用管理员账号进入支付网关控制台。',
+            '新生成的密钥' => '请妥善保存本次生成的凭据。',
+            '操作未完成' => '请查看提示并返回管理入口。',
+        ];
+        $description = $descriptions[$title] ?? '';
         return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" ' .
             'content="width=device-width,initial-scale=1"><title>' . self::e($title) . ' · 支付管理</title>' .
-            '<link rel="stylesheet" href="/admin.css"></head><body><a class="skip" href="#main">跳到主要内容</a>' .
-            '<div class="shell"><aside><div class="brand"><span class="brand-mark" aria-hidden="true">¥</span>' .
-            '<div><strong>支付管理</strong><small>网关控制台</small></div></div>' .
-            $nav . '</aside>' .
-            '<main id="main"><header><p class="eyebrow">PAYMENT CONSOLE</p><h1>' . self::e($title) .
-            '</h1></header>' . $content . '</main></div></body></html>';
+            '<link rel="stylesheet" href="/admin.css?v=' . self::assetVersion('admin.css') . '">' .
+            '<script src="/admin.js?v=' . self::assetVersion('admin.js') . '" defer></script></head>' .
+            '<body><a class="skip" href="#main">跳到主要内容</a><header class="topbar"><div class="topbar-inner">' .
+            '<a class="brand" href="/admin/"><span class="brand-mark">' . self::icon('brand') . '</span>' .
+            '<span><strong>支付管理</strong><small>网关控制台</small></span></a>' . $nav . $user . '</div></header>' .
+            '<main id="main" class="' . ($session ? 'console-page page-' . self::e($active) : 'auth-page') . '"><div class="page-heading">' .
+            '<p class="eyebrow">PAYMENT CONSOLE</p><h1>' . self::e($title) . '</h1>' .
+            ($description !== '' ? '<p class="page-description">' . self::e($description) . '</p>' : '') .
+            '</div><div class="page-content">' . $content . '</div></main></body></html>';
     }
 
     private static function notice(string $notice): string
@@ -96,10 +144,10 @@ final class AdminView
     public static function orders(array $session, Config $config, array $data, string $notice): string
     {
         $stats = $data['stats'];
-        $body = self::notice($notice) . '<div class="metrics"><section class="card"><small>今日创建</small><strong>' .
-            (int)$stats['created_count'] . '</strong></section><section class="card"><small>今日确认金额</small><strong>¥ ' .
-            self::e(Money::decimal((int)($stats['paid_amount'] ?? 0))) . '</strong></section><section class="card"><small>失败通知</small><strong>' .
-            (int)$data['dead'] . '</strong></section></div>';
+        $body = self::notice($notice) . '<div class="metrics" aria-label="订单概览">' .
+            self::metric('今日创建', (string)(int)$stats['created_count'], 'orders') .
+            self::metric('今日确认金额', '¥ ' . Money::decimal((int)($stats['paid_amount'] ?? 0)), 'amount') .
+            self::metric('失败通知', (string)(int)$data['dead'], 'notice') . '</div>';
         $body .= '<section class="card"><h2>订单列表</h2><form method="get" action="/admin/orders" class="filters">' .
             '<label class="field"><span>订单状态</span><select name="status">';
         foreach (['' => '全部状态', 'pending' => '待支付', 'paid' => '已支付'] as $value => $label) {
@@ -111,14 +159,14 @@ final class AdminView
         }
         $body .= '</select></label><label class="field"><span>订单号</span><input name="q" value="' . self::e($data['q']) .
             '" maxlength="128" placeholder="完整网关或业务订单号"></label><button class="primary" type="submit">筛选</button></form>' .
-            '<small class="scroll-hint">左右滑动查看完整表格</small><div class="table-wrap"><table><thead><tr><th>订单</th><th>业务</th><th>金额</th><th>状态</th><th>创建时间</th></tr></thead><tbody>';
+            '<small class="scroll-hint">表格可左右滑动</small><div class="table-wrap" role="region" aria-label="订单列表" tabindex="0"><table><thead><tr><th scope="col">订单</th><th scope="col">业务</th><th scope="col">金额</th><th scope="col">状态</th><th scope="col">创建时间</th></tr></thead><tbody>';
         foreach ($data['rows'] as $row) {
             $body .= '<tr><td><a class="mono" href="/admin/orders/' . self::e($row['id']) . '">' . self::e($row['merchant_order_no']) .
                 '</a><small>' . self::e($row['name']) . '</small></td><td>' . self::e($row['app_id']) . '</td><td>¥ ' .
                 self::e(Money::decimal((int)$row['amount_minor'])) . '</td><td>' . self::status($row['status']) . '</td><td>' .
                 self::e(self::time($row['created_at'])) . '</td></tr>';
         }
-        if (!$data['rows']) { $body .= '<tr><td colspan="5">没有匹配的订单。</td></tr>'; }
+        if (!$data['rows']) { $body .= '<tr><td class="empty-cell" colspan="5">没有匹配的订单。</td></tr>'; }
         $body .= '</tbody></table></div><div class="pagination"><span>共 ' . (int)$data['total'] . ' 条 · 第 ' .
             (int)$data['page'] . ' 页</span>';
         foreach ([-1 => '上一页', 1 => '下一页'] as $delta => $label) {
@@ -207,19 +255,19 @@ final class AdminView
             self::field('商户号', 'pid', (string)$p['pid']) . self::field('支付提交地址', 'submit_url', $p['submit_url'], 'url') .
             self::field('查单地址', 'query_url', $p['query_url'] ?? '', 'url', false) .
             self::field('支付方式', 'methods', implode(',', $p['methods']), 'text', true, '多个方式使用英文逗号分隔。') .
-            self::field('新上游密钥', 'provider_key', '', 'password', false, '留空保留当前密钥。'), '保存上游设置', true) . '</section>';
+            self::field('新上游密钥', 'provider_key', '', 'password', false, '留空保留当前密钥。'), '保存上游设置') . '</section>';
         return self::layout('上游设置', $body, $session, 'provider');
     }
 
     public static function audit(array $session, array $rows): string
     {
-        $body = '<section class="card"><h2>最近操作</h2><div class="table-wrap"><table><thead><tr><th>时间</th>' .
-            '<th>管理员</th><th>操作</th><th>对象</th></tr></thead><tbody>';
+        $body = '<section class="card"><h2>最近操作</h2><div class="table-wrap" role="region" aria-label="操作记录" tabindex="0"><table><thead><tr><th scope="col">时间</th>' .
+            '<th scope="col">管理员</th><th scope="col">操作</th><th scope="col">对象</th></tr></thead><tbody>';
         foreach ($rows as $row) {
             $body .= '<tr><td>' . self::e(self::time($row['created_at'])) . '</td><td>' . self::e($row['username'] ?? $row['actor_id']) .
                 '</td><td>' . self::e($row['action']) . '</td><td class="mono">' . self::e($row['subject']) . '</td></tr>';
         }
-        if (!$rows) { $body .= '<tr><td colspan="4">暂无记录。</td></tr>'; }
+        if (!$rows) { $body .= '<tr><td class="empty-cell" colspan="4">暂无记录。</td></tr>'; }
         return self::layout('操作记录', $body . '</tbody></table></div></section>', $session, 'audit');
     }
 

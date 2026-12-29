@@ -24,7 +24,7 @@ php tests/run.php
 
 ## Web 服务
 
-配置 PHP-FPM 和 HTTPS。所有动态请求转给 public/index.php，并保留原始 REQUEST_URI。静态文件包括 checkout.css、submit.js 和 admin.css。拒绝访问其他 PHP 文件和目录索引。
+配置 PHP-FPM 和 HTTPS。所有动态请求转给 public/index.php，并保留原始 REQUEST_URI。静态文件包括 checkout.css、submit.js、admin.css、admin.js、inter-variable.woff2 和 inter-OFL.txt。拒绝访问其他 PHP 文件和目录索引。
 
 例如 Nginx 的站点内可采用以下路由，PHP-FPM 套接字按实际环境调整。
 

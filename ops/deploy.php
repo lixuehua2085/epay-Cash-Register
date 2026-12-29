@@ -178,7 +178,7 @@ try {
             $files[$dir . '/' . basename($file)] = $file;
         }
     }
-    foreach (['index.php', 'checkout.css', 'submit.js', 'admin.css'] as $name) {
+    foreach (['index.php', 'checkout.css', 'submit.js', 'admin.css', 'admin.js', 'inter-variable.woff2', 'inter-OFL.txt'] as $name) {
         $files['web/' . $name] = $source . '/public/' . $name;
     }
     if (!isset($files['src/Config.php'], $files['src/App.php'], $files['database/schema.mysql.sql'])) {
