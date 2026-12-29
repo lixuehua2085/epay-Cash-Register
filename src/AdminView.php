@@ -212,7 +212,19 @@ final class AdminView
     public static function apps(array $session, Config $config, string $notice): string
     {
         $rev = ['revision' => $config->settingsRevision];
-        $body = self::notice($notice) . '<section class="card"><h2>新增业务</h2><p class="muted">保存后生成独立 API 密钥和通知密钥，仅显示一次。</p>' .
+        $body = self::notice($notice) . '<section class="card"><h2>易支付 V1 兼容接入</h2>' .
+            '<p class="muted">控制下游易支付请求入口。每个业务使用独立商户号和密钥。</p>' .
+            self::form($session, 'epay_compat_save', $rev,
+                '<label class="proxy-toggle"><input type="checkbox" name="epay_compat_enabled" value="1"' .
+                ($config->epayCompatEnabled ? ' checked' : '') . '>启用易支付兼容接口</label>', '保存兼容设置') . '</section>';
+        $epayFields = static fn(array $p): string =>
+            self::field('易支付商户号 PID', 'epay_pid', $p['pid'] ?? '') .
+            self::field('易支付异步通知地址', 'epay_notify_url', $p['notify_url'] ?? '', 'url') .
+            self::field('易支付浏览器返回地址', 'epay_return_url', $p['return_url'] ?? '', 'url', false);
+        $body .= '<section class="card"><h2>新增易支付业务</h2><p class="muted">生成独立易支付密钥，仅显示一次。</p>' .
+            '<details><summary>展开易支付业务表单</summary>' . self::form($session, 'app_epay_create', $rev,
+                self::field('业务 ID', 'app_id') . $epayFields([]), '创建易支付业务') . '</details></section>';
+        $body .= '<section class="card"><h2>新增业务</h2><p class="muted">保存后生成独立 API 密钥和通知密钥，仅显示一次。</p>' .
             '<details><summary>展开新增表单</summary>' . self::form($session, 'app_create', $rev,
                 self::field('业务 ID', 'app_id') . self::field('HTTPS 通知地址', 'webhook_url', '', 'url') .
                 self::field('浏览器返回地址', 'return_url', '', 'url', false), '创建业务') . '</details></section>';
@@ -223,9 +235,15 @@ final class AdminView
                 ($enabled ? '<span class="badge paid">启用</span>' : '<span class="badge dead">停用</span>') . '</div>' .
                 '<dl class="details"><div><dt>通知地址</dt><dd>' . self::e($app['webhook_url']) . '</dd></div>' .
                 '<div><dt>返回地址</dt><dd>' . self::e(($app['return_url'] ?? '') ?: '—') . '</dd></div></dl>' .
+                '<p class="muted">JSON 接入 ' . (($app['native_enabled'] ?? true) ? '已启用' : '未启用') . '</p>' .
                 '<details><summary>编辑业务地址</summary>' . self::form($session, 'app_update', $hidden,
                     self::field('HTTPS 通知地址', 'webhook_url', $app['webhook_url'], 'url') .
                     self::field('浏览器返回地址', 'return_url', $app['return_url'] ?? '', 'url', false), '保存地址') . '</details>' .
+                '<details><summary>易支付接入设置</summary>' .
+                self::form($session, 'app_epay_save', $hidden, $epayFields($app['epay'] ?? []), '保存易支付设置') .
+                (isset($app['epay']) ? self::form($session, 'app_epay_rotate', $hidden, '', '轮换易支付密钥', true) : '') .
+                (isset($app['epay']) && ($app['native_enabled'] ?? true)
+                    ? self::form($session, 'app_epay_remove', $hidden, '', '移除易支付接入', true) : '') . '</details>' .
                 '<details><summary>管理密钥与状态</summary>';
             foreach (array_keys($app['keys']) as $keyId) {
                 $body .= '<div class="event"><p>API 密钥编号 <code>' . self::e($keyId) . '</code></p>';

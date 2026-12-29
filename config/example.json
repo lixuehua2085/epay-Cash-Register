@@ -6,6 +6,9 @@
     "enabled": false,
     "key_file": ""
   },
+  "epay_compat": {
+    "enabled": false
+  },
   "database": {
     "dsn": "mysql:host=127.0.0.1;port=3306;dbname=cashier;charset=utf8mb4",
     "user": "cashier",

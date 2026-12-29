@@ -89,6 +89,14 @@ CREATE TABLE IF NOT EXISTS order_settings (
   revision BIGINT NOT NULL,
   CONSTRAINT fk_order_settings_order FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS epay_orders (
+  order_id CHAR(32) NOT NULL PRIMARY KEY,
+  pid VARCHAR(16) NOT NULL,
+  notify_url VARCHAR(2048) NOT NULL,
+  return_url VARCHAR(2048) NOT NULL,
+  param VARCHAR(256) NOT NULL,
+  CONSTRAINT fk_epay_order FOREIGN KEY (order_id) REFERENCES orders(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS admin_audit (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   actor_id BIGINT NOT NULL,

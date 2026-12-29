@@ -46,7 +46,8 @@ final class AdminSettings
                 throw new HttpError(409, 'settings_changed');
             }
             $revision = $current + 1;
-            $json = json_encode(['provider' => $settings['provider'], 'apps' => $settings['apps']],
+            $json = json_encode(['provider' => $settings['provider'], 'apps' => $settings['apps'],
+                'epay_compat' => $settings['epay_compat'] ?? ['enabled' => $config->epayCompatEnabled]],
                 JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE);
             $sealed = $this->box->seal($json, 'cashier-settings-v1:' . $revision);
             $stmt = $this->db->pdo->prepare(

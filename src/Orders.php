@@ -14,7 +14,7 @@ final class Orders
         $stmt->execute([$id, $action, $now]);
     }
 
-    public function create(string $appId, string $idempotency, array $input, ?int $now = null): array
+    public function create(string $appId, string $idempotency, array $input, ?int $now = null, ?array $epay = null): array
     {
         $now ??= time();
         if (!preg_match('/^[A-Za-z0-9._:-]{8,128}$/D', $idempotency)) {
@@ -35,21 +35,30 @@ final class Orders
         }
         $normalized = ['merchant_order_no' => $no, 'name' => $name,
             'amount_minor' => $amount, 'currency' => $currency];
-        $hash = hash('sha256', json_encode($normalized, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
+        $hash = hash('sha256', json_encode($epay === null ? $normalized : [$normalized, $epay],
+            JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE));
         $id = bin2hex(random_bytes(16));
         try {
-            $order = $this->db->transaction(function () use ($appId, $idempotency, $normalized, $hash, $id, $now) {
+            $order = $this->db->transaction(function () use ($appId, $idempotency, $normalized, $hash, $id, $now, $epay) {
                 $stmt = $this->db->pdo->prepare(
                     'INSERT INTO orders (id, app_id, merchant_order_no, idempotency_key, request_hash, name,
-                     amount_minor, currency, status, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+                     amount_minor, currency, status, created_at, expires_at, payment_method) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
                 );
                 $stmt->execute([$id, $appId, $normalized['merchant_order_no'], $idempotency, $hash,
-                    $normalized['name'], $normalized['amount_minor'], 'CNY', 'pending', $now, $now + self::CHECKOUT_TTL]);
+                    $normalized['name'], $normalized['amount_minor'], 'CNY', 'pending', $now, $now + self::CHECKOUT_TTL,
+                    ($epay['type'] ?? '') !== '' ? $epay['type'] : null]);
+                if ($epay !== null) {
+                    $stmt = $this->db->pdo->prepare(
+                        'INSERT INTO epay_orders (order_id, pid, notify_url, return_url, param) VALUES (?, ?, ?, ?, ?)'
+                    );
+                    $stmt->execute([$id, $epay['pid'], $epay['notify_url'], $epay['return_url'], $epay['param']]);
+                }
                 if ($this->config->adminKeyFile !== '') {
                     $stmt = $this->db->pdo->prepare('INSERT INTO order_settings (order_id, revision) VALUES (?, ?)');
                     $stmt->execute([$id, $this->config->settingsRevision]);
                 }
                 $this->audit($id, 'created', $now);
+                if (!empty($epay['type'])) { $this->audit($id, 'method_selected', $now); }
                 return $this->find($id);
             });
             return [$this->present($order), true];
@@ -100,6 +109,15 @@ final class Orders
         $stmt->execute([$id]);
         $row = $stmt->fetch();
         return $this->config->providerAtRevision($row ? (int)$row['revision'] : 0, $this->db);
+    }
+
+    public function settingsRevision(string $id): int
+    {
+        if ($this->config->adminKeyFile === '') { return 0; }
+        $stmt = $this->db->pdo->prepare('SELECT revision FROM order_settings WHERE order_id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        return $row ? (int)$row['revision'] : 0;
     }
 
     public function token(string $id): string

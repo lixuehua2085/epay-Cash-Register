@@ -43,14 +43,23 @@ final class AdminOperations
         return $id;
     }
 
-    private function save(array $provider, array $apps, int $revision, int $actor, string $action, string $subject): void
+    private function save(array $provider, array $apps, int $revision, int $actor, string $action, string $subject,
+        ?bool $compatEnabled = null): void
     {
         try {
-            $this->settings->save($this->config, ['provider' => $provider, 'apps' => $apps],
+            $this->settings->save($this->config, ['provider' => $provider, 'apps' => $apps,
+                'epay_compat' => ['enabled' => $compatEnabled ?? $this->config->epayCompatEnabled]],
                 $revision, $actor, $action, $subject);
         } catch (\InvalidArgumentException $e) {
             throw new HttpError(400, 'invalid_settings');
         }
+    }
+
+    private function epayFields(array $form, string $key): array
+    {
+        return ['pid' => $this->required($form, 'epay_pid', 16), 'key' => $key,
+            'notify_url' => $this->required($form, 'epay_notify_url'),
+            'return_url' => $form['epay_return_url'] ?? ''];
     }
 
     // Newly generated credentials are returned only to the caller of this request.
@@ -62,6 +71,14 @@ final class AdminOperations
         $provider = $this->config->provider;
         $apps = $this->config->apps;
         $secrets = [];
+        if ($action === 'epay_compat_save') {
+            if (isset($form['epay_compat_enabled']) && $form['epay_compat_enabled'] !== '1') {
+                throw new HttpError(400, 'invalid_settings');
+            }
+            $this->save($provider, $apps, $revision, $actor, $action, 'epay_compat',
+                isset($form['epay_compat_enabled']));
+            return [];
+        }
         if ($action === 'provider_proxy_save') {
             if ($provider['driver'] !== 'epay' ||
                 (isset($form['page_proxy_enabled']) && $form['page_proxy_enabled'] !== '1')) {
@@ -106,15 +123,22 @@ final class AdminOperations
             return [];
         }
         $id = $this->appId($form);
-        if ($action === 'app_create') {
+        if ($action === 'app_create' || $action === 'app_epay_create') {
             if (isset($apps[$id])) {
                 throw new HttpError(409, 'app_exists');
             }
             $api = bin2hex(random_bytes(32));
             $webhook = bin2hex(random_bytes(32));
             $apps[$id] = ['enabled' => true, 'keys' => ['key1' => $api], 'webhook_secret' => $webhook,
-                'webhook_url' => $this->required($form, 'webhook_url'), 'return_url' => $form['return_url'] ?? ''];
+                'webhook_url' => $action === 'app_create' ? $this->required($form, 'webhook_url') : '',
+                'return_url' => $form['return_url'] ?? ''];
             $secrets = ['API key · key1' => $api, 'Webhook secret' => $webhook];
+            if ($action === 'app_epay_create') {
+                $key = bin2hex(random_bytes(32));
+                $apps[$id]['native_enabled'] = false;
+                $apps[$id]['epay'] = $this->epayFields($form, $key);
+                $secrets = ['易支付密钥' => $key];
+            }
         } else {
             if (!isset($apps[$id])) {
                 throw new HttpError(404, 'app_not_found');
@@ -123,6 +147,33 @@ final class AdminOperations
                 case 'app_update':
                     $apps[$id]['webhook_url'] = $this->required($form, 'webhook_url');
                     $apps[$id]['return_url'] = $form['return_url'] ?? '';
+                    if (($apps[$id]['native_enabled'] ?? true) === false) {
+                        $api = bin2hex(random_bytes(32));
+                        $webhook = bin2hex(random_bytes(32));
+                        $apps[$id]['keys'] = ['key1' => $api];
+                        $apps[$id]['webhook_secret'] = $webhook;
+                        $secrets = ['API key · key1' => $api, 'Webhook secret' => $webhook];
+                    }
+                    $apps[$id]['native_enabled'] = true;
+                    break;
+                case 'app_epay_save':
+                    $key = $apps[$id]['epay']['key'] ?? bin2hex(random_bytes(32));
+                    $apps[$id]['epay'] = $this->epayFields($form, $key);
+                    if (!isset($this->config->apps[$id]['epay'])) {
+                        $secrets = ['易支付密钥' => $key];
+                    }
+                    break;
+                case 'app_epay_rotate':
+                    if (!isset($apps[$id]['epay'])) { throw new HttpError(400, 'invalid_settings'); }
+                    $key = bin2hex(random_bytes(32));
+                    $apps[$id]['epay']['key'] = $key;
+                    $secrets = ['易支付密钥' => $key];
+                    break;
+                case 'app_epay_remove':
+                    if (($apps[$id]['native_enabled'] ?? true) !== true) {
+                        throw new HttpError(400, 'invalid_settings');
+                    }
+                    unset($apps[$id]['epay']);
                     break;
                 case 'app_toggle':
                     $apps[$id]['enabled'] = !($apps[$id]['enabled'] ?? true);

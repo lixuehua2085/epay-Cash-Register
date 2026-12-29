@@ -86,6 +86,13 @@ CREATE TABLE IF NOT EXISTS order_settings (
   order_id TEXT PRIMARY KEY REFERENCES orders(id),
   revision INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS epay_orders (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  pid TEXT NOT NULL,
+  notify_url TEXT NOT NULL,
+  return_url TEXT NOT NULL,
+  param TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id INTEGER NOT NULL,

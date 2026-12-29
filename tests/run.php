@@ -315,6 +315,7 @@ test('demo payment is explicitly local and uses the same order flow', function (
 
 require __DIR__ . '/page-proxy.php';
 require __DIR__ . '/admin.php';
+require __DIR__ . '/epay-compat.php';
 
 echo "$passed passed, $failed failed\n";
 exit($failed === 0 ? 0 : 1);

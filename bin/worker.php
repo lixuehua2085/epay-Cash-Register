@@ -3,7 +3,7 @@ declare(strict_types=1);
 use Cashier\Config;
 use Cashier\Database;
 use Cashier\Outbox;
-use Cashier\WebhookSender;
+use Cashier\NotificationSender;
 require dirname(__DIR__) . '/src/bootstrap.php';
 try {
     $config = Config::load();
@@ -12,7 +12,7 @@ try {
     $watch = in_array('--watch', $argv, true);
     do {
         $config = Config::load();
-        $sender = new WebhookSender($config);
+        $sender = new NotificationSender($config, $db);
         $stmt = $db->pdo->prepare('DELETE FROM request_nonces WHERE expires_at < ?');
         $stmt->execute([time()]);
         $counts = [];

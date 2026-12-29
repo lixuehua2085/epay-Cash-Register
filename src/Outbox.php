@@ -47,7 +47,7 @@ final class Outbox
             return 'dead';
         }
         try {
-            $ok = $send($job['app_id'], $job['payload'], $job['event_id'], $now) === true;
+            $ok = $send($job['app_id'], $job['payload'], $job['event_id'], $now, $job['order_id']) === true;
         } catch (\Throwable) {
             $ok = false;
         }

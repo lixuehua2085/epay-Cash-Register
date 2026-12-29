@@ -27,6 +27,8 @@ final class App
 
     private function returnToApp(array $order): Response
     {
+        $legacy = (new EpayCompat($this->config, $this->db))->browserReturn($order);
+        if ($legacy !== null) { return $legacy; }
         $url = $this->config->apps[$order['app_id']]['return_url'] ?? '';
         if ($url !== '') {
             return Response::redirect(Url::addQuery($url, ['order_id' => $order['id'],
@@ -49,6 +51,9 @@ final class App
         if ($path === '/healthz' && $method === 'GET' && $query === '') {
             $this->db->pdo->query('SELECT 1');
             return Response::json(['status' => 'ok']);
+        }
+        if (in_array($path, ['/submit.php', '/mapi.php', '/api.php'], true)) {
+            return (new EpayCompat($this->config, $this->db))->handle($request, $path);
         }
         if (str_starts_with($path, '/v1/')) {
             if ($query !== '' || str_contains($request->target, '?')) {
@@ -154,6 +159,9 @@ final class App
             return $this->handle($request);
         } catch (HttpError $e) {
             $path = explode('?', $request->target, 2)[0];
+            if (in_array($path, ['/mapi.php', '/api.php'], true)) {
+                return Response::json(['code' => 0, 'msg' => '请求未通过校验'], $e->status === 404 ? 404 : 200);
+            }
             if (str_starts_with($path, '/v1/')) {
                 return Response::json(['error' => ['code' => $e->errorCode]], $e->status);
             }
@@ -164,6 +172,9 @@ final class App
         } catch (\Throwable $e) {
             $path = explode('?', $request->target, 2)[0];
             error_log('cashier internal error: ' . get_class($e));
+            if (in_array($path, ['/mapi.php', '/api.php'], true)) {
+                return Response::json(['code' => 0, 'msg' => '服务暂不可用'], 500);
+            }
             if (str_starts_with($path, '/v1/')) {
                 return Response::json(['error' => ['code' => 'internal_error']], 500);
             }

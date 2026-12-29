@@ -4,6 +4,8 @@
 
 下游业务使用本项目的 HMAC 签名 JSON 协议。网关向易支付上游提交表单时使用上游的商户号、MD5 签名和 `pid`、`type`、`out_trade_no`、`money` 等字段。业务无需持有上游密钥。
 
+如需旧业务接入，也可在后台开启[易支付 V1 兼容接口](#易支付-v1-兼容接口)。两种下游协议可以同时使用。
+
 ## 创建订单
 
 ~~~http
@@ -111,3 +113,46 @@ $event = Cashier\WebhookVerifier::verify(
 ~~~
 
 通知是至少一次投递。签名验证本身无法替代业务侧持久化去重。收银页的浏览器返回地址仅用于展示或回跳，业务必须通过服务端通知或查询确认支付状态。
+
+## 易支付 V1 兼容接口
+
+管理员在“业务与密钥”中开启兼容接口，并为每个业务配置独立的数字 PID、HTTPS 异步通知地址和可选的 HTTPS 返回地址。密钥生成后仅显示一次。请求中的回调地址必须与后台登记地址完全一致。地址可含固定查询参数，参数名不能与支付协议字段重名。上游密钥不交给业务。
+
+协议参考 [易支付开发文档](https://www.ezfpy.cn/doc)和 [API 接口说明](https://www.ezfpy.cn/doc/api)。各平台扩展字段可能不同，以下列出本项目支持的范围。
+
+### 页面支付与 API 下单
+
+- `POST /submit.php` 或 `GET /submit.php` 接收表单参数，成功后跳转到网关收银页。未传 `type` 时由用户选择支付方式。
+- `POST /mapi.php` 接收表单参数，`type` 必填。成功返回 `code=1`、`trade_no`、`out_trade_no` 和 `payurl`。`payurl` 是网关收银页地址，需交给用户打开。
+
+使用 `application/x-www-form-urlencoded`。必填字段为 `pid`、`out_trade_no`、`notify_url`、`name`、`money`、`sign`、`sign_type`。可传 `type`、`return_url`、`sitename`、`param`、`clientip`、`device`。金额使用元，最多两位小数。商户订单号支持英文字母、数字和 `._:-`，最长 128 字节。
+
+签名使用下游业务的易支付密钥。排除 `sign`、`sign_type` 和空值，按字段名 ASCII 升序拼接原始值为 `key=value`，以 `&` 连接，末尾直接追加密钥，再计算小写 MD5。签名后再进行表单编码。除回调地址外，字段值不接受 `&`。重复提交相同订单返回同一订单，内容冲突会被拒绝。
+
+~~~php
+$fields = [
+    'pid' => getenv('EPAY_PID'),
+    'type' => 'alipay',
+    'out_trade_no' => 'order-20260001',
+    'notify_url' => 'https://business.example.com/epay/notify',
+    'return_url' => 'https://business.example.com/epay/return',
+    'name' => '测试商品',
+    'money' => '12.34',
+];
+ksort($fields, SORT_STRING);
+$pairs = [];
+foreach ($fields as $k => $v) {
+    if ($v !== '') { $pairs[] = $k . '=' . $v; }
+}
+$fields['sign'] = md5(implode('&', $pairs) . getenv('EPAY_KEY'));
+$fields['sign_type'] = 'MD5';
+// 将 $fields 作为表单 POST 到网关的 /mapi.php。
+~~~
+
+### 查单与通知
+
+`POST /api.php` 支持 `act=order`、`pid`、`out_trade_no` 或 `trade_no`，使用同一规则签名。也可在 POST 表单中以 `key` 代替签名。为避免密钥进入 URL 和访问日志，带 `key` 的 GET 查单不受支持。成功返回 `code=1`，`status=1` 表示已支付，`status=0` 表示待支付。
+
+支付确认后，网关通过 GET 请求登记的 `notify_url`。通知包含 `pid`、`trade_no`、`out_trade_no`、`type`、`name`、`money`、`trade_status=TRADE_SUCCESS`、可选的 `param` 及签名。地址自带的固定查询参数也参与签名。业务应验证完整参数签名、金额和订单号，持久化去重后返回纯文本 `success`。失败会重试。浏览器返回地址收到相同签名字段，不能作为发货依据。
+
+轮换密钥后，历史订单的通知仍使用创建时的密钥。请在历史订单处理完毕前保留旧密钥用于验签。关闭兼容开关后，新请求和查单停止，已有订单的异步通知与浏览器返回仍继续。

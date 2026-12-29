@@ -35,6 +35,9 @@ final class Auth
             throw new HttpError(401, 'invalid_credentials');
         }
         $app = $this->config->app($appId);
+        if (($app['native_enabled'] ?? true) !== true) {
+            throw new HttpError(401, 'invalid_credentials');
+        }
         $key = $app['keys'][$keyId] ?? null;
         if (!is_string($key)) {
             throw new HttpError(401, 'invalid_credentials');

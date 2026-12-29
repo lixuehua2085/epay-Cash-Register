@@ -14,7 +14,9 @@ final class Config
     public readonly string $adminKeyFile;
     public readonly bool $adminEnabled;
     public readonly int $settingsRevision;
+    public readonly bool $epayCompatEnabled;
     private readonly array $baseProvider;
+    private readonly array $baseApps;
 
     public static function load(?string $path = null): self
     {
@@ -41,9 +43,15 @@ final class Config
         return new self($data);
     }
 
-    public function __construct(private array $data, int $settingsRevision = 0, ?array $baseProvider = null)
+    public function __construct(private array $data, int $settingsRevision = 0, ?array $baseProvider = null,
+        ?array $baseApps = null)
     {
         $this->settingsRevision = $settingsRevision;
+        $compat = $data['epay_compat'] ?? ['enabled' => false];
+        if (!is_array($compat) || !is_bool($compat['enabled'] ?? null)) {
+            throw new \InvalidArgumentException('Invalid EPay compatibility settings');
+        }
+        $this->epayCompatEnabled = $compat['enabled'];
         $admin = $data['admin'] ?? [];
         $this->adminEnabled = ($admin['enabled'] ?? false) === true;
         $this->adminKeyFile = (string)($admin['key_file'] ?? '');
@@ -107,13 +115,18 @@ final class Config
             }
         }
         $this->apps = $data['apps'] ?? [];
+        $this->baseApps = $baseApps ?? $this->apps;
         if (!is_array($this->apps) || $this->apps === []) {
             throw new \InvalidArgumentException('At least one application is required');
         }
+        $epayPids = [];
         foreach ($this->apps as $id => $app) {
             if (!is_string($id) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $id) ||
                 !is_array($app) || empty($app['keys']) || !is_array($app['keys'])) {
                 throw new \InvalidArgumentException('Invalid application');
+            }
+            if (isset($app['native_enabled']) && !is_bool($app['native_enabled'])) {
+                throw new \InvalidArgumentException('Invalid application access setting');
             }
             foreach ($app['keys'] as $keyId => $key) {
                 if (!is_string($keyId) || !preg_match('/^[A-Za-z0-9_-]{1,64}$/D', $keyId)) {
@@ -122,9 +135,30 @@ final class Config
                 self::registerSecret($key, $secrets);
             }
             self::registerSecret($app['webhook_secret'] ?? null, $secrets);
-            $webhook = Url::parts((string)($app['webhook_url'] ?? ''));
-            if (isset($webhook['query'])) {
-                throw new \InvalidArgumentException('Webhook URL must not contain a query');
+            if (isset($app['epay'])) {
+                $epay = $app['epay'];
+                if (!is_array($epay) || !is_string($epay['pid'] ?? null) ||
+                    !preg_match('/^[1-9][0-9]{0,15}$/D', $epay['pid']) || isset($epayPids['pid:' . $epay['pid']])) {
+                    throw new \InvalidArgumentException('Invalid or duplicate EPay merchant ID');
+                }
+                $epayPids['pid:' . $epay['pid']] = true;
+                self::registerSecret($epay['key'] ?? null, $secrets);
+                foreach (['notify_url', 'return_url'] as $field) {
+                    $value = $epay[$field] ?? '';
+                    if ($field === 'return_url' && $value === '') { continue; }
+                    if (!is_string($value)) {
+                        throw new \InvalidArgumentException('Invalid EPay callback URL');
+                    }
+                    EpayCompat::callbackParameters($value);
+                }
+            }
+            if (($app['native_enabled'] ?? true) || !empty($app['webhook_url'])) {
+                $webhook = Url::parts((string)($app['webhook_url'] ?? ''));
+                if (isset($webhook['query'])) {
+                    throw new \InvalidArgumentException('Webhook URL must not contain a query');
+                }
+            } elseif (!isset($app['epay'])) {
+                throw new \InvalidArgumentException('Application has no configured payment access');
             }
             if (!empty($app['return_url'])) {
                 Url::parts((string)$app['return_url'], $this->environment === 'development');
@@ -147,8 +181,9 @@ final class Config
             !is_array($settings['apps']) || $revision < 0) {
             throw new \InvalidArgumentException('Invalid managed settings');
         }
-        return new self(array_replace($this->data, ['provider' => $settings['provider'], 'apps' => $settings['apps']]),
-            $revision, $this->baseProvider);
+        return new self(array_replace($this->data, ['provider' => $settings['provider'], 'apps' => $settings['apps'],
+            'epay_compat' => $settings['epay_compat'] ?? ['enabled' => $this->epayCompatEnabled]]),
+            $revision, $this->baseProvider, $this->baseApps);
     }
 
     public function providerAtRevision(int $revision, Database $db): self
@@ -158,7 +193,18 @@ final class Config
         }
         $provider = $revision === 0 ? $this->baseProvider :
             (new AdminSettings($db, SecretBox::fromFile($this->adminKeyFile)))->version($revision)['provider'];
-        return new self(array_replace($this->data, ['provider' => $provider]), $this->settingsRevision, $this->baseProvider);
+        return new self(array_replace($this->data, ['provider' => $provider]), $this->settingsRevision,
+            $this->baseProvider, $this->baseApps);
+    }
+
+    public function appAtRevision(string $id, int $revision, Database $db): array
+    {
+        $apps = $revision === 0 ? $this->baseApps : ($revision === $this->settingsRevision ? $this->apps :
+            (new AdminSettings($db, SecretBox::fromFile($this->adminKeyFile)))->version($revision)['apps']);
+        if (!isset($apps[$id])) {
+            throw new \RuntimeException('Application settings revision is unavailable');
+        }
+        return $apps[$id];
     }
 
     private static function registerSecret(mixed $value, array &$seen, int $length = 32): string
