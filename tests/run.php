@@ -311,5 +311,7 @@ test('demo payment is explicitly local and uses the same order flow', function (
         ['csrf' => $app->csrf($token, 'demo-confirm-v1')]))->status === 409);
 });
 
+require __DIR__ . '/admin.php';
+
 echo "$passed passed, $failed failed\n";
 exit($failed === 0 ? 0 : 1);

@@ -40,6 +40,12 @@ final class App
     {
         [$path, $query] = array_pad(explode('?', $request->target, 2), 2, '');
         $method = $request->method;
+        if ($path === '/admin' || str_starts_with($path, '/admin/')) {
+            if (!$this->config->adminEnabled) {
+                throw new HttpError(404, 'route_not_found');
+            }
+            return (new AdminController($this->config, $this->db))->handle($request, $path, $query);
+        }
         if ($path === '/healthz' && $method === 'GET' && $query === '') {
             $this->db->pdo->query('SELECT 1');
             return Response::json(['status' => 'ok']);
@@ -67,18 +73,19 @@ final class App
             $token = $m[1];
             if ($method === 'GET') {
                 $order = $this->orders->checkoutOrder($token);
-                return Response::html(View::checkout($order, $this->config->provider['methods'],
+                return Response::html(View::checkout($order, $this->orders->providerConfig($order['id'])->provider['methods'],
                     $this->csrf($token, 'checkout-post-v1')));
             }
             if ($method === 'POST') {
                 $form = Form::fromPost($request);
                 $this->checkCsrf($token, 'checkout-post-v1', $form);
                 $order = $this->orders->selectMethod($token, $form['method'] ?? '');
-                if ($this->config->provider['driver'] === 'demo') {
+                $providerConfig = $this->orders->providerConfig($order['id']);
+                if ($providerConfig->provider['driver'] === 'demo') {
                     return Response::html(View::demo($order, $this->csrf($token, 'demo-confirm-v1'),
                         '/demo/confirm/' . $token));
                 }
-                $form = (new EpayProvider($this->config))->checkout($order, $order['payment_method']);
+                $form = (new EpayProvider($providerConfig))->checkout($order, $order['payment_method']);
                 return Response::html(View::providerForm($form));
             }
             throw new HttpError(405, 'method_not_allowed');
@@ -105,7 +112,9 @@ final class App
             } else {
                 throw new HttpError(400, 'invalid_provider_request');
             }
-            $payment = (new EpayProvider($this->config))->verify($fields);
+            $orderId = $fields['out_trade_no'] ?? '';
+            $this->orders->find($orderId);
+            $payment = (new EpayProvider($this->orders->providerConfig($orderId)))->verify($fields);
             if ($path === '/pay/epay/notify') {
                 if ($payment !== null) {
                     $this->orders->confirm($payment);

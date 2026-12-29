@@ -91,11 +91,15 @@ final class EpayProvider
         $url = Url::addQuery($p['query_url'], [
             'act' => 'order', 'pid' => (string)$p['pid'], 'key' => $p['key'], 'out_trade_no' => $orderId,
         ]);
+        $parts = Url::parts($p['query_url']);
+        $ip = NetworkPolicy::resolve($parts['host'], []);
+        $port = $parts['port'] ?? 443;
         $ch = curl_init($url);
         $body = '';
         $options = [CURLOPT_FOLLOWLOCATION => false, CURLOPT_SSL_VERIFYPEER => true,
             CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_CONNECTTIMEOUT => 4, CURLOPT_TIMEOUT => 10,
             CURLOPT_PROXY => '', CURLOPT_USERAGENT => 'PayGateway/1.0',
+            CURLOPT_RESOLVE => [$parts['host'] . ':' . $port . ':' . $ip],
             CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int {
                 if (strlen($body) + strlen($chunk) > 65536) {
                     return 0;

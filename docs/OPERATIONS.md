@@ -2,7 +2,7 @@
 
 ## 运行环境
 
-使用 64 位 PHP 8.2 以上，启用 PDO MySQL、cURL、JSON。推荐 MySQL 或 MariaDB 的 InnoDB 表。SQLite 仅用于本地演示和测试。
+使用 64 位 PHP 8.2 以上，启用 PDO MySQL、cURL、JSON。管理员后台还需要 OpenSSL。推荐 MySQL 或 MariaDB 的 InnoDB 表。SQLite 仅用于本地演示和测试。
 
 Web 根目录必须指向项目的 public/。src/、config/、var/、bin/ 和 database/ 不应由 Web 直接访问。PHP-FPM 与通知工作进程需要读取配置，其他账户不应有读取权限。数据库账户仅授予所需权限，迁移账户可单独配置。
 
@@ -24,7 +24,7 @@ php tests/run.php
 
 ## Web 服务
 
-配置 PHP-FPM 和 HTTPS。所有动态请求转给 public/index.php，并保留原始 REQUEST_URI。静态文件仅需提供 checkout.css 和 submit.js。拒绝访问其他 PHP 文件和目录索引。
+配置 PHP-FPM 和 HTTPS。所有动态请求转给 public/index.php，并保留原始 REQUEST_URI。静态文件包括 checkout.css、submit.js 和 admin.css。拒绝访问其他 PHP 文件和目录索引。
 
 例如 Nginx 的站点内可采用以下路由，PHP-FPM 套接字按实际环境调整。
 
@@ -89,6 +89,6 @@ php bin/reconcile.php --after=0123456789abcdef0123456789abcdef
 - 测试真实 HTTPS 回调与证书链、业务通知验签和去重、超时后重试、故障恢复及数据库备份恢复。
 - 验证支付成功但浏览器关闭时仍能确认订单，支付金额不符时不会履约。
 - 监控待确认订单、通知积压和 dead 事件，并定期与上游账单核对。
-- 首先接入一个业务和少量订单。退款、分账、复杂支付尝试和运营后台需要后续设计。
+- 首先接入一个业务和少量订单。退款、分账和复杂支付尝试需要后续设计。管理员后台的启用方式见[管理员使用与部署](ADMIN.md)。
 
 网关以服务端已验证的上游通知或查单结果确认支付。浏览器返回不会更新支付状态。收银链接过期后，已发起的支付仍可能成功，网关会接受匹配的晚到通知。业务方在创建替代订单前应先查明原订单状态。

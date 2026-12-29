@@ -48,3 +48,49 @@ CREATE TABLE IF NOT EXISTS audit_log (
   FOREIGN KEY (order_id) REFERENCES orders(id)
 );
 CREATE INDEX IF NOT EXISTS ix_audit_order ON audit_log (order_id, created_at);
+CREATE TABLE IF NOT EXISTS admin_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL REFERENCES admin_users(id),
+  csrf TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_admin_session_user ON admin_sessions (user_id);
+CREATE INDEX IF NOT EXISTS ix_admin_session_expiry ON admin_sessions (expires_at);
+CREATE TABLE IF NOT EXISTS admin_limits (
+  rate_key TEXT PRIMARY KEY,
+  failures INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_admin_limit_expiry ON admin_limits (expires_at);
+CREATE TABLE IF NOT EXISTS admin_settings_head (
+  id INTEGER PRIMARY KEY,
+  revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_settings_history (
+  revision INTEGER PRIMARY KEY,
+  ciphertext TEXT NOT NULL,
+  actor_id INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS order_settings (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  revision INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  actor_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_admin_audit_time ON admin_audit (created_at);

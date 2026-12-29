@@ -2,6 +2,10 @@
   "environment": "production",
   "public_base_url": "https://cashier.example.com",
   "checkout_secret": "CHANGE_ME_GENERATE_RANDOM_SECRET",
+  "admin": {
+    "enabled": false,
+    "key_file": ""
+  },
   "database": {
     "dsn": "mysql:host=127.0.0.1;port=3306;dbname=cashier;charset=utf8mb4",
     "user": "cashier",

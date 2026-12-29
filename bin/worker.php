@@ -9,9 +9,10 @@ try {
     $config = Config::load();
     $db = new Database($config->database);
     $outbox = new Outbox($db);
-    $sender = new WebhookSender($config);
     $watch = in_array('--watch', $argv, true);
     do {
+        $config = Config::load();
+        $sender = new WebhookSender($config);
         $stmt = $db->pdo->prepare('DELETE FROM request_nonces WHERE expires_at < ?');
         $stmt->execute([time()]);
         $counts = [];

@@ -8,7 +8,8 @@ final class Request
         public readonly string $method,
         public readonly string $target,
         public readonly array $headers,
-        public readonly string $body
+        public readonly string $body,
+        public readonly string $remoteAddress = ''
     ) {}
 
     public static function fromGlobals(): self
@@ -30,7 +31,7 @@ final class Request
             $headers['content-type'] = $_SERVER['CONTENT_TYPE'];
         }
         return new self(strtoupper($_SERVER['REQUEST_METHOD'] ?? ''),
-            $_SERVER['REQUEST_URI'] ?? '/', $headers, $body);
+            $_SERVER['REQUEST_URI'] ?? '/', $headers, $body, $_SERVER['REMOTE_ADDR'] ?? '');
     }
 
     public function json(): array

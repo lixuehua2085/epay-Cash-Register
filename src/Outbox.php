@@ -73,13 +73,13 @@ final class Outbox
         return $dead ? 'dead' : 'retry';
     }
 
-    public function requeue(string $eventId, ?int $now = null): bool
+    public function requeue(string $eventId, ?int $now = null, ?int $actor = null): bool
     {
         $now ??= time();
         if (!preg_match('/^[a-f0-9]{32}$/D', $eventId)) {
             throw new \InvalidArgumentException('Invalid event ID');
         }
-        return $this->db->transaction(function () use ($eventId, $now) {
+        return $this->db->transaction(function () use ($eventId, $now, $actor) {
             $stmt = $this->db->pdo->prepare(
                 "SELECT order_id FROM outbox WHERE event_id = ? AND state = 'dead'" . $this->db->lockSuffix()
             );
@@ -95,6 +95,9 @@ final class Outbox
             $stmt->execute([$now, $eventId]);
             $stmt = $this->db->pdo->prepare('INSERT INTO audit_log (order_id, action, created_at) VALUES (?, ?, ?)');
             $stmt->execute([$job['order_id'], 'notification_requeued', $now]);
+            if ($actor !== null) {
+                AdminAudit::record($this->db, $actor, 'event_requeued', $eventId);
+            }
             return true;
         });
     }

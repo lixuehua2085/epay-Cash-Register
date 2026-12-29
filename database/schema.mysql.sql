@@ -49,3 +49,51 @@ CREATE TABLE IF NOT EXISTS audit_log (
   KEY ix_audit_order (order_id, created_at),
   CONSTRAINT fk_audit_order FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_users (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(64) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  enabled TINYINT NOT NULL DEFAULT 1,
+  created_at BIGINT NOT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_sessions (
+  token_hash CHAR(64) NOT NULL PRIMARY KEY,
+  user_id BIGINT NOT NULL,
+  csrf CHAR(64) NOT NULL,
+  created_at BIGINT NOT NULL,
+  last_seen BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  KEY ix_admin_session_user (user_id),
+  KEY ix_admin_session_expiry (expires_at),
+  CONSTRAINT fk_admin_session_user FOREIGN KEY (user_id) REFERENCES admin_users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_limits (
+  rate_key CHAR(64) NOT NULL PRIMARY KEY,
+  failures INT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  KEY ix_admin_limit_expiry (expires_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_settings_head (
+  id INT NOT NULL PRIMARY KEY,
+  revision BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_settings_history (
+  revision BIGINT NOT NULL PRIMARY KEY,
+  ciphertext MEDIUMTEXT NOT NULL,
+  actor_id BIGINT NOT NULL,
+  created_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS order_settings (
+  order_id CHAR(32) NOT NULL PRIMARY KEY,
+  revision BIGINT NOT NULL,
+  CONSTRAINT fk_order_settings_order FOREIGN KEY (order_id) REFERENCES orders(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS admin_audit (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  actor_id BIGINT NOT NULL,
+  action VARCHAR(48) NOT NULL,
+  subject VARCHAR(128) NOT NULL,
+  created_at BIGINT NOT NULL,
+  KEY ix_admin_audit_time (created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -45,6 +45,10 @@ final class Orders
                 );
                 $stmt->execute([$id, $appId, $normalized['merchant_order_no'], $idempotency, $hash,
                     $normalized['name'], $normalized['amount_minor'], 'CNY', 'pending', $now, $now + self::CHECKOUT_TTL]);
+                if ($this->config->adminKeyFile !== '') {
+                    $stmt = $this->db->pdo->prepare('INSERT INTO order_settings (order_id, revision) VALUES (?, ?)');
+                    $stmt->execute([$id, $this->config->settingsRevision]);
+                }
                 $this->audit($id, 'created', $now);
                 return $this->find($id);
             });
@@ -87,6 +91,17 @@ final class Orders
         return $this->present($order);
     }
 
+    public function providerConfig(string $id): Config
+    {
+        if ($this->config->adminKeyFile === '') {
+            return $this->config;
+        }
+        $stmt = $this->db->pdo->prepare('SELECT revision FROM order_settings WHERE order_id = ?');
+        $stmt->execute([$id]);
+        $row = $stmt->fetch();
+        return $this->config->providerAtRevision($row ? (int)$row['revision'] : 0, $this->db);
+    }
+
     public function token(string $id): string
     {
         return $id . '.' . hash_hmac('sha256', "checkout-v1\n" . $id, $this->config->checkoutSecret);
@@ -112,11 +127,11 @@ final class Orders
     public function selectMethod(string $token, string $method, ?int $now = null): array
     {
         $now ??= time();
-        if (!in_array($method, $this->config->provider['methods'], true)) {
-            throw new HttpError(400, 'invalid_payment_method');
-        }
         return $this->db->transaction(function () use ($token, $method, $now) {
             $order = $this->checkoutOrder($token, $now);
+            if (!in_array($method, $this->providerConfig($order['id'])->provider['methods'], true)) {
+                throw new HttpError(400, 'invalid_payment_method');
+            }
             $order = $this->find($order['id'], true);
             if ($order['status'] !== 'pending') {
                 throw new HttpError(409, 'order_already_paid');

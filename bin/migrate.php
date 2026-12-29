@@ -4,7 +4,7 @@ use Cashier\Config;
 use Cashier\Database;
 require dirname(__DIR__) . '/src/bootstrap.php';
 try {
-    $db = new Database(Config::load()->database);
+    $db = new Database(Config::loadBase()->database);
     $db->migrate();
     echo "Schema ready (" . $db->driver . ")\n";
 } catch (Throwable $e) {

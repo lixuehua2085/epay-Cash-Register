@@ -28,6 +28,7 @@ flowchart LR
 - 事务内通知队列、失败重试、死信重投和审计记录
 - 主动查单、MySQL 建表脚本及 SQLite 本地测试
 - 独立 Python 测试业务，演示服务端建单、查单与通知去重
+- 可选管理员后台，支持订单查询、上游查单补单、通知重投、业务密钥轮换与上游设置
 
 ## 本地体验
 
@@ -48,7 +49,7 @@ php bin/demo-order.php
 
 ## 部署网关
 
-生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
+生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。启用管理员后台还需要 PHP OpenSSL 扩展。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
 
 1. 将 `config/example.json` 复制到 `var/config.json`，填写上游信息、数据库和各业务配置。每个业务的 API 密钥与通知密钥均应独立随机生成。
 2. 将配置文件权限限制为运行账户可读。使用独立配置路径时可设置 `GATEWAY_CONFIG`。
@@ -60,6 +61,10 @@ php bin/worker.php --watch
 ```
 
 通知进程应由 systemd 或其他进程管理器托管。定期执行查单并监控通知积压，具体步骤见[部署与验收](docs/OPERATIONS.md)。
+
+## 管理员后台
+
+后台默认关闭。完成数据库迁移、创建管理员和独立加密主密钥后，可在私有配置中启用，入口为 `/admin/`。初始化、权限、密钥备份与补单规则见[管理员使用与部署](docs/ADMIN.md)。
 
 ## 接入业务
 
@@ -78,7 +83,7 @@ php tests/run.php
 python3 -m unittest discover -s examples/test-merchant -p 'test_*.py'
 ```
 
-PHP 测试使用内存 SQLite 和模拟签名。Python 测试使用临时数据库及模拟网关。测试不会访问真实支付上游。
+PHP 测试使用 SQLite 和模拟签名。Python 测试使用临时数据库及模拟网关。测试不会访问真实支付上游。
 
 ## 项目结构
 
@@ -97,7 +102,7 @@ docs/                       API 与部署文档
 
 新版本重新设计了接口和数据库，已移除旧版 `Cash_Register.php`、`pay.php` 及旧签名方式。旧代码保留在 Git 历史中。已有订单须单独核对和迁移，本版本不会自动修改旧数据库。
 
-订单首次选择支付方式后会锁定该方式。上游需要保证商户订单号幂等。退款、分账、结算、运营后台和多上游路由尚未实现。
+订单首次选择支付方式后会锁定该方式。上游需要保证商户订单号幂等。退款、分账、结算和多上游路由尚未实现。
 
 ## 许可证
 

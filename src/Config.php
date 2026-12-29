@@ -11,8 +11,23 @@ final class Config
     public readonly array $provider;
     public readonly array $apps;
     public readonly array $privateWebhookIps;
+    public readonly string $adminKeyFile;
+    public readonly bool $adminEnabled;
+    public readonly int $settingsRevision;
+    private readonly array $baseProvider;
 
     public static function load(?string $path = null): self
+    {
+        $base = self::loadBase($path);
+        if ($base->adminKeyFile === '') {
+            return $base;
+        }
+        $db = new Database($base->database);
+        [$revision, $settings] = (new AdminSettings($db, SecretBox::fromFile($base->adminKeyFile)))->current();
+        return $settings === null ? $base : $base->withSettings($settings, $revision);
+    }
+
+    public static function loadBase(?string $path = null): self
     {
         $path ??= getenv('GATEWAY_CONFIG') ?: dirname(__DIR__) . '/var/config.json';
         $json = @file_get_contents($path);
@@ -26,8 +41,17 @@ final class Config
         return new self($data);
     }
 
-    public function __construct(array $data)
+    public function __construct(private array $data, int $settingsRevision = 0, ?array $baseProvider = null)
     {
+        $this->settingsRevision = $settingsRevision;
+        $admin = $data['admin'] ?? [];
+        $this->adminEnabled = ($admin['enabled'] ?? false) === true;
+        $this->adminKeyFile = (string)($admin['key_file'] ?? '');
+        if (($this->adminEnabled && $this->adminKeyFile === '') ||
+            ($this->adminKeyFile !== '' && (!str_starts_with($this->adminKeyFile, '/') ||
+             str_contains($this->adminKeyFile, "\0")))) {
+            throw new \InvalidArgumentException('Invalid admin key file');
+        }
         $this->environment = $data['environment'] ?? 'production';
         if (!in_array($this->environment, ['development', 'production'], true)) {
             throw new \InvalidArgumentException('Invalid environment');
@@ -47,6 +71,7 @@ final class Config
             throw new \InvalidArgumentException('Invalid database DSN');
         }
         $this->provider = $data['provider'] ?? [];
+        $this->baseProvider = $baseProvider ?? $this->provider;
         $driver = $this->provider['driver'] ?? '';
         if ($driver === 'demo') {
             if ($this->environment !== 'development' ||
@@ -113,6 +138,26 @@ final class Config
                 throw new \InvalidArgumentException('Only exact RFC1918 IPv4 addresses are allowed');
             }
         }
+    }
+
+    public function withSettings(array $settings, int $revision): self
+    {
+        if (!isset($settings['provider'], $settings['apps']) || !is_array($settings['provider']) ||
+            !is_array($settings['apps']) || $revision < 0) {
+            throw new \InvalidArgumentException('Invalid managed settings');
+        }
+        return new self(array_replace($this->data, ['provider' => $settings['provider'], 'apps' => $settings['apps']]),
+            $revision, $this->baseProvider);
+    }
+
+    public function providerAtRevision(int $revision, Database $db): self
+    {
+        if ($revision === $this->settingsRevision) {
+            return $this;
+        }
+        $provider = $revision === 0 ? $this->baseProvider :
+            (new AdminSettings($db, SecretBox::fromFile($this->adminKeyFile)))->version($revision)['provider'];
+        return new self(array_replace($this->data, ['provider' => $provider]), $this->settingsRevision, $this->baseProvider);
     }
 
     private static function registerSecret(mixed $value, array &$seen, int $length = 32): string

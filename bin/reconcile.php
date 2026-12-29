@@ -7,12 +7,11 @@ use Cashier\Orders;
 require dirname(__DIR__) . '/src/bootstrap.php';
 try {
     $config = Config::load();
-    if ($config->provider['driver'] !== 'epay' || empty($config->provider['query_url'])) {
+    if ($config->provider['driver'] !== 'epay') {
         throw new RuntimeException('Provider query is not configured');
     }
     $db = new Database($config->database);
     $orders = new Orders($config, $db);
-    $provider = new EpayProvider($config);
     $option = getopt('', ['order:', 'after:']);
     $after = $option['after'] ?? '';
     if ($after !== '' && !preg_match('/^[a-f0-9]{32}$/D', $after)) {
@@ -33,6 +32,7 @@ try {
     foreach ($ids as $id) {
         $counts['checked']++;
         try {
+            $provider = new EpayProvider($orders->providerConfig($id));
             $payment = $provider->query($id);
             if ($payment === null) {
                 $counts['pending']++;
