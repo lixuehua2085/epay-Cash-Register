@@ -1,0 +1,27 @@
+[Unit]
+Description=Payment test merchant
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=paydemo
+Group=paydemo
+WorkingDirectory=/opt/pay-gateway-demo
+ExecStart=/usr/bin/python3 /opt/pay-gateway-demo/app.py
+Restart=on-failure
+RestartSec=3
+StateDirectory=pay-gateway-demo
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectHome=true
+ProtectSystem=strict
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+
+[Install]
+WantedBy=multi-user.target
