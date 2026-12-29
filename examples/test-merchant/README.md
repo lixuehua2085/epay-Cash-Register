@@ -6,7 +6,7 @@
 
 ## 运行
 
-需要 Python 3.10 及以上版本，无第三方依赖。应用仅监听 `127.0.0.1:18741`。通过 HTTPS 反向代理转发 `/demo/`，保留原路径，并覆盖 `X-Real-IP`。网关中的业务通知地址设为 `https://pay.anmc.cn/demo/notify`，返回地址设为 `https://pay.anmc.cn/demo/return`。
+需要 Python 3.10 及以上版本，无第三方依赖。应用仅监听 `127.0.0.1:18741`。通过 HTTPS 反向代理转发 `/demo/`，保留原路径，并覆盖 `X-Real-IP`。网关中的业务通知地址设为 `https://cashier.example.com/demo/notify`，返回地址设为 `https://cashier.example.com/demo/return`。请将示例域名替换为实际域名。
 
 在 `/etc/pay-gateway-demo/config.json` 保存独立配置，限制为运行账户可读。字段包括 `gateway_origin`、`app_id`、`key_id`、`api_secret`、`webhook_secret`、`login_token`。密钥应由安全随机数生成，业务密钥与网关对应业务的配置一致，访问口令单独生成。不要将配置提交到 Git。
 

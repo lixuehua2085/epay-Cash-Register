@@ -5,10 +5,10 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=www
-Group=www
-WorkingDirectory=/www/wwwroot/pay.anmc.cn/public
-ExecStart=/www/server/php/82/bin/php /www/wwwroot/pay.anmc.cn/public/bin/worker.php --watch
+User=www-data
+Group=www-data
+WorkingDirectory=/srv/cashier
+ExecStart=/usr/bin/php /srv/cashier/bin/worker.php --watch
 Restart=on-failure
 RestartSec=5
 UMask=0077
