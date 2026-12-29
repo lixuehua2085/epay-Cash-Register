@@ -19,3 +19,6 @@ button{font:inherit;cursor:pointer;min-height:48px;border-radius:10px}
 .primary{width:100%;border:0;background:var(--accent);color:#fff;font-weight:650;padding:12px}
 button:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .hint{font-size:.9rem;margin:16px 0 0;overflow-wrap:anywhere}
+.qr-code{margin:20px auto 0;text-align:center}
+.qr-code canvas{display:block;width:min(100%,320px);height:auto;margin:auto;image-rendering:pixelated;background:#fff}
+.qr-code canvas[hidden]{display:none}

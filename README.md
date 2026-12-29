@@ -51,7 +51,7 @@ php bin/demo-order.php
 
 ## 部署网关
 
-生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。启用管理员后台还需要 PHP OpenSSL 扩展。实验性支付页面代理还需要 PHP DOM 扩展。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
+生产部署需要 PHP 8.2 及以上版本、PDO MySQL、cURL、MySQL 或 MariaDB，以及 HTTPS。启用管理员后台或 API 二维码模式还需要 PHP OpenSSL 扩展。静态页面代理需要 PHP DOM 扩展。Web 根目录指向 `public/`，私有配置、源码和命令目录不得直接对外提供。
 
 1. 将 `config/example.json` 复制到 `var/config.json`，填写上游信息、数据库和各业务配置。每个业务的 API 密钥与通知密钥均应独立随机生成。
 2. 将配置文件权限限制为运行账户可读。使用独立配置路径时可设置 `GATEWAY_CONFIG`。
@@ -69,6 +69,8 @@ php bin/worker.php --watch
 ## 管理员后台
 
 后台默认关闭。完成数据库迁移、创建管理员和独立加密主密钥后，可在私有配置中启用，入口为 `/admin/`。初始化、权限、密钥备份与补单规则见[管理员使用与部署](docs/ADMIN.md)。
+
+上游页面依赖脚本时，可在后台“上游设置”选择“上游 API 二维码”，由网关获取并展示支付码。上游须支持返回 `qrcode` 的易支付 API。配置和测试步骤见[实验性支付页面代理](docs/ADMIN.md#实验性支付页面代理)。
 
 ## 接入业务
 

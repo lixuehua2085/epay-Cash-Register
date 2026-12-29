@@ -97,6 +97,15 @@ CREATE TABLE IF NOT EXISTS epay_orders (
   param VARCHAR(256) NOT NULL,
   CONSTRAINT fk_epay_order FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS payment_qr (
+  order_id CHAR(32) NOT NULL PRIMARY KEY,
+  state VARCHAR(16) NOT NULL,
+  reason VARCHAR(32) NOT NULL,
+  payload TEXT NULL,
+  created_at BIGINT NOT NULL,
+  expires_at BIGINT NOT NULL,
+  CONSTRAINT fk_payment_qr_order FOREIGN KEY (order_id) REFERENCES orders(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS admin_audit (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   actor_id BIGINT NOT NULL,

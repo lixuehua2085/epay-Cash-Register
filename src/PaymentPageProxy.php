@@ -57,6 +57,7 @@ final class PaymentPageProxy
 
     public static function validateSettings(array $provider): void
     {
+        QrPayment::validateSettings($provider);
         if (array_key_exists('page_proxy_enabled', $provider) && !is_bool($provider['page_proxy_enabled'])) {
             throw new \InvalidArgumentException('Invalid payment page proxy setting');
         }

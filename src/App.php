@@ -7,7 +7,8 @@ final class App
     private Orders $orders;
     private Auth $auth;
 
-    public function __construct(private Config $config, private Database $db, private ?PaymentPageProxy $pageProxy = null)
+    public function __construct(private Config $config, private Database $db, private ?PaymentPageProxy $pageProxy = null,
+        private ?QrPayment $qrPayment = null)
     {
         $this->orders = new Orders($config, $db);
         $this->auth = new Auth($config, $db);
@@ -74,6 +75,26 @@ final class App
             }
             throw new HttpError(404, 'route_not_found');
         }
+        if (preg_match('~^/checkout/([^/]+)/code$~D', $path, $m) && $query === '' && $method === 'GET') {
+            $token = $m[1];
+            $order = $this->orders->checkoutStatus($token);
+            if ($order['status'] === 'paid') {
+                return Response::html(View::message('支付已确认', '请返回业务系统查看订单。'));
+            }
+            if ((int)$order['expires_at'] <= time()) {
+                return Response::html(View::message('订单已过期', '请先在业务系统确认订单状态。'));
+            }
+            $qr = ($this->qrPayment ?? new QrPayment($this->config, $this->db))->read($order['id']);
+            if ($qr === null) { throw new HttpError(404, 'payment_code_not_found'); }
+            if ($qr['state'] === 'creating') {
+                return Response::html(View::message('正在生成支付码', '请稍后刷新此页面。'));
+            }
+            if ($qr['state'] !== 'ready') {
+                return Response::html(View::proxyUnavailable($order['payment_method'],
+                    $this->csrf($token, 'checkout-post-v1'), $qr['reason'], '/checkout/' . $token));
+            }
+            return Response::html(View::qrPayment($order, $qr['qr']));
+        }
         if (preg_match('~^/checkout/([^/]+)$~D', $path, $m) && $query === '') {
             $token = $m[1];
             if ($method === 'GET') {
@@ -96,6 +117,11 @@ final class App
                 }
                 $providerForm = (new EpayProvider($providerConfig))->checkout($order, $order['payment_method']);
                 if (($providerConfig->provider['page_proxy_enabled'] ?? false) === true && !$direct) {
+                    if (($providerConfig->provider['page_proxy_mode'] ?? 'static') === 'api_qr') {
+                        ($this->qrPayment ?? new QrPayment($this->config, $this->db))
+                            ->prepare($order, $providerForm, $providerConfig->provider['page_proxy_api_url']);
+                        return Response::redirect('/checkout/' . $token . '/code');
+                    }
                     try {
                         return ($this->pageProxy ?? new PaymentPageProxy())->render($providerForm, $providerConfig->provider);
                     } catch (\RuntimeException|\InvalidArgumentException $e) {

@@ -93,6 +93,14 @@ CREATE TABLE IF NOT EXISTS epay_orders (
   return_url TEXT NOT NULL,
   param TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS payment_qr (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  state TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  payload TEXT NULL,
+  created_at INTEGER NOT NULL,
+  expires_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id INTEGER NOT NULL,

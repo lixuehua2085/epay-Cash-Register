@@ -53,7 +53,7 @@ final class View
             $fields . '<button class="primary" type="submit">继续支付</button></form></section>');
     }
 
-    public static function proxyUnavailable(string $method, string $csrf, string $reason): string
+    public static function proxyUnavailable(string $method, string $csrf, string $reason, ?string $action = null): string
     {
         $details = match ($reason) {
             'cross_origin' => '上游使用了跨域页面或资源。',
@@ -61,15 +61,35 @@ final class View
             'timeout', 'curl_28' => '网关请求上游超时。',
             'destination' => '网关无法连接到允许的上游地址。',
             'unsupported_response', 'redirect', 'resource' => '上游返回的页面或资源暂不受支持。',
-            default => '上游页面暂时无法通过代理显示。',
+            'api_no_qr' => '上游 API 未返回可展示的二维码内容。',
+            'api_response' => '上游 API 返回的订单信息无法验证。',
+            'api_network', 'api_interrupted', 'api_curl_28' => '网关未能确认上游 API 请求结果。',
+            default => str_starts_with($reason, 'api_') ? '上游 API 暂时无法提供支付码。' : '上游页面暂时无法通过代理显示。',
         };
         return self::page('支付页面暂不可用', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
             '<h1>支付页面暂不可用</h1><p class="hint">' . self::escape($details) .
             '请先确认订单尚未支付，再选择使用上游原支付页。</p><p class="hint">诊断编号 ' . self::escape($reason) . '</p>' .
-            '<form method="post"><input type="hidden" name="csrf" value="' . self::escape($csrf) . '">' .
+            '<form method="post"' . ($action === null ? '' : ' action="' . self::escape($action) . '"') . '>' .
+            '<input type="hidden" name="csrf" value="' . self::escape($csrf) . '">' .
             '<input type="hidden" name="method" value="' . self::escape($method) . '">' .
             '<input type="hidden" name="direct" value="1">' .
             '<button class="primary" type="submit">使用上游原支付页</button></form></section>');
+    }
+
+    public static function qrPayment(array $order, string $qr): string
+    {
+        $method = ['alipay' => '支付宝', 'wxpay' => '微信支付', 'qqpay' => 'QQ 支付'][$order['payment_method']]
+            ?? $order['payment_method'];
+        return self::page('扫码支付', '<section class="card"><p class="eyebrow">PAYMENT / 收银台</p>' .
+            '<h1>扫码支付</h1><p class="amount"><span>¥</span> ' .
+            self::escape(Money::decimal((int)$order['amount_minor'])) . '</p>' .
+            '<p class="hint">请使用' . self::escape($method) . '扫描下方二维码。</p>' .
+            '<div class="qr-code" data-payment-qr="' . self::escape($qr) . '">' .
+            '<canvas hidden aria-label="支付二维码" role="img"></canvas>' .
+            '<p data-qr-error class="hint">二维码需要浏览器启用 JavaScript。</p></div>' .
+            '<p class="hint">商品 ' . self::escape($order['name']) . '</p>' .
+            '<p class="hint">支付结果以服务端确认通知为准。<a href="">刷新订单状态</a></p></section>' .
+            '<script src="/qrcode.js" defer></script><script src="/payment-qr.js" defer></script>');
     }
 
     public static function demo(array $order, string $csrf, string $action): string

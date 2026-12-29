@@ -179,6 +179,7 @@ try {
         }
     }
     foreach (['index.php', 'submit.php', 'mapi.php', 'api.php', 'checkout.css', 'submit.js', 'admin.css',
+        'qrcode.js', 'payment-qr.js', 'qrcode-LICENSE.txt',
         'admin.js', 'inter-variable.woff2', 'inter-OFL.txt'] as $name) {
         $files['web/' . $name] = $source . '/public/' . $name;
     }

@@ -85,9 +85,6 @@ final class AdminOperations
                 throw new HttpError(400, 'invalid_settings');
             }
             $enabled = isset($form['page_proxy_enabled']);
-            if ($enabled && (!class_exists(\DOMDocument::class) || !extension_loaded('curl'))) {
-                throw new HttpError(400, 'proxy_dependencies_missing');
-            }
             try {
                 $raw = $form['page_proxy_replacements'] ?? '[]';
                 if (!is_string($raw) || strlen($raw) > 2048 ||
@@ -97,9 +94,20 @@ final class AdminOperations
                 $rules = json_decode($raw === '' ? '[]' : $raw, true, 16, JSON_THROW_ON_ERROR);
                 $provider['page_proxy_enabled'] = $enabled;
                 $provider['page_proxy_replacements'] = $rules;
+                if (isset($form['page_proxy_mode'])) {
+                    $provider['page_proxy_mode'] = $form['page_proxy_mode'];
+                }
+                if (isset($form['page_proxy_api_url'])) {
+                    $provider['page_proxy_api_url'] = $form['page_proxy_api_url'];
+                }
                 PaymentPageProxy::validateSettings($provider);
             } catch (\JsonException|\InvalidArgumentException $e) {
                 throw new HttpError(400, 'invalid_settings');
+            }
+            if ($enabled && (!extension_loaded('curl') ||
+                (($provider['page_proxy_mode'] ?? 'static') === 'static' && !class_exists(\DOMDocument::class)) ||
+                (($provider['page_proxy_mode'] ?? 'static') === 'api_qr' && !extension_loaded('openssl')))) {
+                throw new HttpError(400, 'proxy_dependencies_missing');
             }
             $this->save($provider, $apps, $revision, $actor, $action, 'provider');
             return [];

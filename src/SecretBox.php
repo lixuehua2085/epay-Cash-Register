@@ -6,6 +6,11 @@ final class SecretBox
 {
     private function __construct(private string $key) {}
 
+    public static function forPaymentQr(string $checkoutSecret): self
+    {
+        return new self(hash_hmac('sha256', 'cashier-payment-qr-key-v1', $checkoutSecret, true));
+    }
+
     public static function fromFile(string $path): self
     {
         $stat = @stat($path);

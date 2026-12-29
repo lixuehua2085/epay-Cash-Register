@@ -277,10 +277,18 @@ final class AdminView
         $rules = json_encode($p['page_proxy_replacements'] ?? [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES |
             JSON_THROW_ON_ERROR);
         $body .= '<section class="card"><h2>实验性支付页面代理</h2>' .
-            '<p class="muted">由网关请求上游页面并展示静态内容。需要脚本、表单或跨域资源的页面请使用上游原支付页。</p>' .
+            '<p class="muted">静态代理展示上游静态页面。API 二维码模式通过上游接口获取支付码，并在网关本地展示。</p>' .
             self::form($session, 'provider_proxy_save', ['revision' => $config->settingsRevision],
                 '<label class="proxy-toggle"><input type="checkbox" name="page_proxy_enabled" value="1"' .
                 (($p['page_proxy_enabled'] ?? false) ? ' checked' : '') . '>启用支付页面代理</label>' .
+                '<label class="field"><span>展示方式</span><select name="page_proxy_mode">' .
+                '<option value="static"' . (($p['page_proxy_mode'] ?? 'static') === 'static' ? ' selected' : '') .
+                '>静态页面代理</option><option value="api_qr"' .
+                (($p['page_proxy_mode'] ?? 'static') === 'api_qr' ? ' selected' : '') .
+                '>上游 API 二维码</option></select></label>' .
+                self::field('上游 API 支付地址', 'page_proxy_api_url',
+                    $p['page_proxy_api_url'] ?? QrPayment::suggestUrl($p['submit_url']), 'url', false,
+                    'API 二维码模式使用此 HTTPS 地址，通常为 mapi.php。') .
                 '<label class="field"><span>文字或 HTML 片段替换</span><textarea name="page_proxy_replacements" rows="5" ' .
                 'maxlength="2048">' . self::e($rules) . '</textarea><small>填写 JSON 数组，按顺序进行字面替换。' .
                 '例如 [{"find":"原文字","replace":"新文字"}]。留空或填 [] 表示不替换。</small></label>',

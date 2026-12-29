@@ -125,14 +125,19 @@ final class Orders
         return $id . '.' . hash_hmac('sha256', "checkout-v1\n" . $id, $this->config->checkoutSecret);
     }
 
-    public function checkoutOrder(string $token, ?int $now = null): array
+    public function checkoutStatus(string $token): array
     {
-        $now ??= time();
         if (!preg_match('/^([a-f0-9]{32})\.([a-f0-9]{64})$/D', $token, $m) ||
             !hash_equals($this->token($m[1]), $token)) {
             throw new HttpError(404, 'checkout_not_found');
         }
-        $order = $this->find($m[1]);
+        return $this->find($m[1]);
+    }
+
+    public function checkoutOrder(string $token, ?int $now = null): array
+    {
+        $now ??= time();
+        $order = $this->checkoutStatus($token);
         if ($order['status'] !== 'pending') {
             throw new HttpError(409, 'order_already_paid');
         }
