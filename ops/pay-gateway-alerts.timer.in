@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule payment gateway alert monitoring
+
+[Timer]
+OnBootSec=1min
+OnUnitInactiveSec=1min
+AccuracySec=10s
+Unit=pay-gateway-alerts.service
+
+[Install]
+WantedBy=timers.target

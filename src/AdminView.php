@@ -80,7 +80,7 @@ final class AdminView
         $user = '';
         if ($session) {
             foreach (['orders' => '订单管理', 'apps' => '业务与密钥', 'provider' => '上游设置',
-                'audit' => '操作记录', 'account' => '账号安全'] as $path => $label) {
+                'alerts' => '异常告警', 'audit' => '操作记录', 'account' => '账号安全'] as $path => $label) {
                 $nav .= '<a href="/admin/' . $path . '"' . ($active === $path ? ' aria-current="page"' : '') .
                     '>' . self::e($label) . '</a>';
             }
@@ -96,6 +96,7 @@ final class AdminView
             '订单详情' => '查看订单信息、支付状态与通知记录。',
             '业务与密钥' => '管理各业务的接入地址、API 密钥和通知密钥。',
             '上游设置' => '管理支付上游的商户信息与接口配置。',
+            '异常告警' => '查看网关异常、恢复记录与告警投递状态。',
             '操作记录' => '查看管理员登录和配置变更记录。',
             '账号安全' => '管理管理员账号的登录密码。',
             '管理员登录' => '使用管理员账号进入支付网关控制台。',
@@ -297,6 +298,45 @@ final class AdminView
                 '例如 [{"find":"原文字","replace":"新文字"}]。留空或填 [] 表示不替换。</small></label>',
                 '保存代理设置') . '</section>';
         return self::layout('上游设置', $body, $session, 'provider');
+    }
+
+    public static function alerts(array $session, array $data, string $notice): string
+    {
+        $settings = $data['settings'];
+        $body = self::notice($notice) . '<section class="card"><h2>告警状态</h2><p class="muted">最近扫描 ' .
+            self::e(self::time($data['last_scan_at'])) . '</p><div class="table-wrap"><table><thead><tr>' .
+            '<th>项目</th><th>当前数量</th><th>阈值</th><th>状态</th></tr></thead><tbody>';
+        foreach ($data['states'] as $row) {
+            $label = AlertSettings::LABELS[$row['alert_key']] ?? $row['alert_key'];
+            $status = (int)$row['threshold_value'] === 0 ? '已关闭' : ((int)$row['active'] === 1 ? '告警中' : '正常');
+            $body .= '<tr><td>' . self::e($label) . '</td><td>' . (int)$row['metric_value'] . '</td><td>' .
+                (int)$row['threshold_value'] . '</td><td>' . self::e($status) . '</td></tr>';
+        }
+        if (!$data['states']) { $body .= '<tr><td colspan="4">等待首次扫描。</td></tr>'; }
+        $body .= '</tbody></table></div></section><section class="card"><h2>告警设置</h2>' .
+            '<p class="muted">数量达到阈值时触发告警。阈值为 0 时关闭该项。连续两次扫描恢复正常后记录恢复事件。</p>';
+        $fields = '';
+        foreach (AlertSettings::LABELS as $key => $label) {
+            $fields .= self::field($label . '阈值', $key, (string)$settings[$key], 'number');
+        }
+        $fields .= self::field('通知积压时长（分钟）', 'notification_minutes', (string)$settings['notification_minutes'], 'number') .
+            self::field('待支付积压时长（分钟）', 'pending_minutes', (string)$settings['pending_minutes'], 'number') .
+            self::field('告警 Webhook 地址', 'webhook_url', '', 'password', false,
+                $settings['webhook_configured'] ? '已配置，留空保留当前地址。' : '选填 HTTPS 地址，留空仅记录在后台。') .
+            self::field('告警签名密钥', 'webhook_secret', '', 'password', false, '首次配置需填写至少 32 字节，留空保留。') .
+            '<label class="proxy-toggle"><input type="checkbox" name="clear_webhook" value="1">清除告警接收地址和密钥</label>';
+        $body .= self::form($session, 'alert_settings_save', ['revision' => $data['revision']], $fields, '保存告警设置') .
+            '</section><section class="card"><h2>最近告警记录</h2><div class="table-wrap"><table><thead><tr>' .
+            '<th>项目</th><th>类型</th><th>时间</th><th>投递状态</th><th>尝试次数</th></tr></thead><tbody>';
+        $states = ['local' => '仅后台记录', 'pending' => '等待投递', 'delivered' => '已投递', 'cancelled' => '已取消'];
+        foreach ($data['events'] as $event) {
+            $body .= '<tr><td>' . self::e(AlertSettings::LABELS[$event['alert_key']] ?? $event['alert_key']) .
+                '</td><td>' . ($event['type'] === 'alert.firing' ? '触发' : '恢复') .
+                '</td><td>' . self::e(self::time($event['created_at'])) . '</td><td>' .
+                self::e($states[$event['state']] ?? $event['state']) . '</td><td>' . (int)$event['attempts'] . '</td></tr>';
+        }
+        if (!$data['events']) { $body .= '<tr><td colspan="5">暂无告警记录。</td></tr>'; }
+        return self::layout('异常告警', $body . '</tbody></table></div></section>', $session, 'alerts');
     }
 
     public static function audit(array $session, array $rows): string

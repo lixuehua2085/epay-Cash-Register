@@ -178,7 +178,8 @@ try {
             $files[$dir . '/' . basename($file)] = $file;
         }
     }
-    foreach (['pay-gateway-reconcile.service.in', 'pay-gateway-reconcile.timer.in'] as $name) {
+    foreach (['pay-gateway-reconcile.service.in', 'pay-gateway-reconcile.timer.in',
+        'pay-gateway-alerts.service.in', 'pay-gateway-alerts.timer.in'] as $name) {
         $files['ops/' . $name] = $source . '/ops/' . $name;
     }
     foreach (['index.php', 'submit.php', 'mapi.php', 'api.php', 'checkout.css', 'submit.js', 'admin.css',

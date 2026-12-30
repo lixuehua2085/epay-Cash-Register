@@ -76,6 +76,10 @@ final class AdminController
                 if (!preg_match('/^[0-9]{1,12}$/D', $revision)) {
                     throw new HttpError(400, 'invalid_settings');
                 }
+                if ($action === 'alert_settings_save') {
+                    (new AlertSettings($this->config, $this->db))->save($form, (int)$revision, $actor);
+                    return Response::redirect('/admin/alerts?notice=saved');
+                }
                 $secrets = $this->operations->update($action, $form, (int)$revision, $actor);
                 if ($secrets !== []) {
                     return Response::html(AdminView::oneTime($session, $secrets));
@@ -112,6 +116,10 @@ final class AdminController
             }
             if ($path === '/admin/provider') {
                 return Response::html(AdminView::provider($session, $this->config, $notice));
+            }
+            if ($path === '/admin/alerts') {
+                $data = (new AlertMonitor($this->config, $this->db))->overview();
+                return Response::html(AdminView::alerts($session, $data, $notice));
             }
             if ($path === '/admin/audit') {
                 $stmt = $this->db->pdo->query('SELECT a.*, u.username FROM admin_audit a LEFT JOIN admin_users u ON u.id = a.actor_id ORDER BY a.id DESC LIMIT 200');

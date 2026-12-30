@@ -1,0 +1,15 @@
+[Unit]
+Description=Payment gateway alert monitoring
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@ROOT@
+ExecStart=@PHP@ @ROOT@/bin/monitor-alerts.php
+TimeoutStartSec=90
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true

@@ -117,6 +117,37 @@ CREATE TABLE IF NOT EXISTS payment_reconcile (
   KEY ix_payment_reconcile_due (next_check_at),
   CONSTRAINT fk_payment_reconcile_order FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS alert_settings (
+  id INT NOT NULL PRIMARY KEY,
+  revision BIGINT NOT NULL,
+  settings TEXT NULL,
+  last_scan_at BIGINT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+INSERT IGNORE INTO alert_settings (id, revision) VALUES (1, 0);
+CREATE TABLE IF NOT EXISTS alert_states (
+  alert_key VARCHAR(32) NOT NULL PRIMARY KEY,
+  active TINYINT NOT NULL,
+  metric_value BIGINT NOT NULL,
+  threshold_value BIGINT NOT NULL,
+  clear_samples INT NOT NULL,
+  opened_at BIGINT NULL,
+  updated_at BIGINT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS alert_events (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  event_id CHAR(32) NOT NULL UNIQUE,
+  alert_key VARCHAR(32) NOT NULL,
+  payload TEXT NOT NULL,
+  state VARCHAR(16) NOT NULL,
+  attempts INT NOT NULL DEFAULT 0,
+  next_attempt_at BIGINT NOT NULL,
+  lease_token CHAR(32) NULL,
+  lease_until BIGINT NULL,
+  created_at BIGINT NOT NULL,
+  delivered_at BIGINT NULL,
+  KEY ix_alert_events_due (state, next_attempt_at),
+  KEY ix_alert_events_key (alert_key, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS admin_audit (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   actor_id BIGINT NOT NULL,

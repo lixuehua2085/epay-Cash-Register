@@ -111,6 +111,37 @@ CREATE TABLE IF NOT EXISTS payment_reconcile (
   last_checked_at INTEGER NULL
 );
 CREATE INDEX IF NOT EXISTS ix_payment_reconcile_due ON payment_reconcile (next_check_at);
+CREATE TABLE IF NOT EXISTS alert_settings (
+  id INTEGER PRIMARY KEY,
+  revision INTEGER NOT NULL,
+  settings TEXT NULL,
+  last_scan_at INTEGER NULL
+);
+INSERT OR IGNORE INTO alert_settings (id, revision) VALUES (1, 0);
+CREATE TABLE IF NOT EXISTS alert_states (
+  alert_key TEXT PRIMARY KEY,
+  active INTEGER NOT NULL,
+  metric_value INTEGER NOT NULL,
+  threshold_value INTEGER NOT NULL,
+  clear_samples INTEGER NOT NULL,
+  opened_at INTEGER NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS alert_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  event_id TEXT NOT NULL UNIQUE,
+  alert_key TEXT NOT NULL,
+  payload TEXT NOT NULL,
+  state TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  next_attempt_at INTEGER NOT NULL,
+  lease_token TEXT NULL,
+  lease_until INTEGER NULL,
+  created_at INTEGER NOT NULL,
+  delivered_at INTEGER NULL
+);
+CREATE INDEX IF NOT EXISTS ix_alert_events_due ON alert_events (state, next_attempt_at);
+CREATE INDEX IF NOT EXISTS ix_alert_events_key ON alert_events (alert_key, id);
 CREATE TABLE IF NOT EXISTS admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id INTEGER NOT NULL,
