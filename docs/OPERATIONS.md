@@ -78,7 +78,7 @@ php bin/reconcile.php
 php bin/reconcile.php --after=0123456789abcdef0123456789abcdef
 ~~~
 
-批量查单每次最多 100 条已选择支付方式、创建超过两分钟的待支付订单。输出 next_cursor 时继续传给 --after，直至为空。建议定期执行并监控错误。
+批量查单每次最多 100 条已选择支付方式、创建超过两分钟的待支付订单。输出 next_cursor 时继续传给 --after，直至为空。需要定时自动查单时，使用 [自动查单任务](AUTO-RECONCILIATION.md)，并监控任务错误。手动命令仍可用于历史订单。
 
 当前适配器假定 query_url 接受 GET 参数 act=order、pid、key、out_trade_no，且成功响应包含 code=1、pid、out_trade_no、status、trade_no、type、money。status=1 表示成功，status=0 表示未支付。各易支付实现可能不同，上线前必须与上游文档和测试环境核对；如有差异，请修改 EpayProvider::query。未配置 query_url 时查单命令不可用。为避免签名字段分隔符歧义，适配器拒绝包含 & 的上游回调字段，发给上游的商品名会将 & 替换为全角 ＆。请在联调时检查上游是否符合此约束。
 

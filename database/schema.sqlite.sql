@@ -101,6 +101,16 @@ CREATE TABLE IF NOT EXISTS payment_qr (
   created_at INTEGER NOT NULL,
   expires_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS payment_reconcile (
+  order_id TEXT PRIMARY KEY REFERENCES orders(id),
+  next_check_at INTEGER NOT NULL,
+  lease_token TEXT NULL,
+  lease_until INTEGER NULL,
+  failures INTEGER NOT NULL DEFAULT 0,
+  last_result TEXT NOT NULL,
+  last_checked_at INTEGER NULL
+);
+CREATE INDEX IF NOT EXISTS ix_payment_reconcile_due ON payment_reconcile (next_check_at);
 CREATE TABLE IF NOT EXISTS admin_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   actor_id INTEGER NOT NULL,

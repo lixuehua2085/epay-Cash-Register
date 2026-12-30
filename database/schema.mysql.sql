@@ -106,6 +106,17 @@ CREATE TABLE IF NOT EXISTS payment_qr (
   expires_at BIGINT NOT NULL,
   CONSTRAINT fk_payment_qr_order FOREIGN KEY (order_id) REFERENCES orders(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS payment_reconcile (
+  order_id CHAR(32) NOT NULL PRIMARY KEY,
+  next_check_at BIGINT NOT NULL,
+  lease_token CHAR(32) NULL,
+  lease_until BIGINT NULL,
+  failures INT NOT NULL DEFAULT 0,
+  last_result VARCHAR(16) NOT NULL,
+  last_checked_at BIGINT NULL,
+  KEY ix_payment_reconcile_due (next_check_at),
+  CONSTRAINT fk_payment_reconcile_order FOREIGN KEY (order_id) REFERENCES orders(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 CREATE TABLE IF NOT EXISTS admin_audit (
   id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
   actor_id BIGINT NOT NULL,

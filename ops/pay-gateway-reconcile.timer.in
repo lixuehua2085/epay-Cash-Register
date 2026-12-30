@@ -1,0 +1,11 @@
+[Unit]
+Description=Schedule payment gateway reconciliation
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=pay-gateway-reconcile.service
+
+[Install]
+WantedBy=timers.target

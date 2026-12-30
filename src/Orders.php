@@ -172,11 +172,11 @@ final class Orders
         });
     }
 
-    public function confirm(array $payment, ?int $now = null): bool
+    public function confirm(array $payment, ?int $now = null, ?string $source = null): bool
     {
         $now ??= time();
         try {
-            return $this->db->transaction(function () use ($payment, $now) {
+            return $this->db->transaction(function () use ($payment, $now, $source) {
                 $order = $this->find($payment['order_id'], true);
                 if ((int)$order['amount_minor'] !== $payment['amount_minor'] ||
                     $order['payment_method'] === null || $order['payment_method'] !== $payment['method']) {
@@ -207,6 +207,7 @@ final class Orders
                 );
                 $stmt->execute([$eventId, $order['id'], $order['app_id'], $payload, $now]);
                 $this->audit($order['id'], 'paid', $now);
+                if ($source === 'auto_reconcile') { $this->audit($order['id'], 'auto_reconciled', $now); }
                 return true;
             });
         } catch (\PDOException $e) {

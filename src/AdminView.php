@@ -203,8 +203,11 @@ final class AdminView
             $body .= '</div>';
         }
         $body .= '</section><section class="card"><h2>订单记录</h2><ul class="timeline">';
+        $actions = ['created' => '订单创建', 'method_selected' => '选择支付方式', 'paid' => '支付确认',
+            'auto_reconciled' => '自动查单补单'];
         foreach ($audit as $entry) {
-            $body .= '<li><time>' . self::e(self::time($entry['created_at'])) . '</time> <span>' . self::e($entry['action']) . '</span></li>';
+            $body .= '<li><time>' . self::e(self::time($entry['created_at'])) . '</time> <span>' .
+                self::e($actions[$entry['action']] ?? $entry['action']) . '</span></li>';
         }
         return self::layout('订单详情', $body . '</ul></section>', $session, 'orders');
     }
