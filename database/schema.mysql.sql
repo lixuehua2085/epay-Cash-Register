@@ -156,3 +156,62 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   created_at BIGINT NOT NULL,
   KEY ix_admin_audit_time (created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS statement_scopes (
+  bill_date CHAR(10) NOT NULL,
+  provider_pid VARCHAR(32) NOT NULL,
+  active_batch_id BIGINT NULL,
+  latest_report_id BIGINT NULL,
+  PRIMARY KEY (bill_date, provider_pid)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS statement_batches (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  bill_date CHAR(10) NOT NULL,
+  provider_pid VARCHAR(32) NOT NULL,
+  file_hash CHAR(64) NOT NULL,
+  row_count INT NOT NULL,
+  amount_minor BIGINT NOT NULL,
+  imported_at BIGINT NOT NULL,
+  actor_id BIGINT NULL,
+  KEY ix_statement_batch_scope (bill_date, provider_pid, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS statement_lines (
+  batch_id BIGINT NOT NULL,
+  line_no INT NOT NULL,
+  order_id CHAR(32) NOT NULL,
+  trade_no VARCHAR(128) NOT NULL,
+  amount_minor BIGINT NOT NULL,
+  PRIMARY KEY (batch_id, line_no),
+  CONSTRAINT fk_statement_line_batch FOREIGN KEY (batch_id) REFERENCES statement_batches(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS statement_reports (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  bill_date CHAR(10) NOT NULL,
+  provider_pid VARCHAR(32) NOT NULL,
+  batch_id BIGINT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  status VARCHAR(16) NOT NULL,
+  local_count INT NOT NULL,
+  local_amount BIGINT NOT NULL,
+  upstream_count INT NOT NULL,
+  upstream_amount BIGINT NOT NULL,
+  matched_count INT NOT NULL,
+  issue_count INT NOT NULL,
+  created_at BIGINT NOT NULL,
+  KEY ix_statement_report_scope (bill_date, provider_pid, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+CREATE TABLE IF NOT EXISTS statement_issues (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  report_id BIGINT NOT NULL,
+  issue_key CHAR(64) NOT NULL,
+  kind VARCHAR(32) NOT NULL,
+  order_id VARCHAR(32) NULL,
+  trade_no VARCHAR(128) NULL,
+  local_amount BIGINT NULL,
+  upstream_amount BIGINT NULL,
+  review_status VARCHAR(16) NOT NULL DEFAULT 'open',
+  review_note VARCHAR(500) NULL,
+  reviewed_by BIGINT NULL,
+  reviewed_at BIGINT NULL,
+  UNIQUE KEY uq_statement_issue (report_id, issue_key),
+  CONSTRAINT fk_statement_issue_report FOREIGN KEY (report_id) REFERENCES statement_reports(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

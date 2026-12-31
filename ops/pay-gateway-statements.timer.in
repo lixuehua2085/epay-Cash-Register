@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule payment gateway daily statements
+
+[Timer]
+OnCalendar=*-*-* 16:20:00 UTC
+Persistent=true
+Unit=pay-gateway-statements.service
+
+[Install]
+WantedBy=timers.target

@@ -17,6 +17,8 @@ CREATE TABLE IF NOT EXISTS orders (
   UNIQUE (app_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS ix_pending ON orders (status, created_at);
+CREATE INDEX IF NOT EXISTS ix_orders_created_app ON orders (created_at, app_id);
+CREATE INDEX IF NOT EXISTS ix_orders_paid_app ON orders (paid_at, app_id);
 CREATE TABLE IF NOT EXISTS request_nonces (
   app_id TEXT NOT NULL,
   nonce TEXT NOT NULL,
@@ -150,3 +152,60 @@ CREATE TABLE IF NOT EXISTS admin_audit (
   created_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_admin_audit_time ON admin_audit (created_at);
+CREATE TABLE IF NOT EXISTS statement_scopes (
+  bill_date TEXT NOT NULL,
+  provider_pid TEXT NOT NULL,
+  active_batch_id INTEGER NULL,
+  latest_report_id INTEGER NULL,
+  PRIMARY KEY (bill_date, provider_pid)
+);
+CREATE TABLE IF NOT EXISTS statement_batches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bill_date TEXT NOT NULL,
+  provider_pid TEXT NOT NULL,
+  file_hash TEXT NOT NULL,
+  row_count INTEGER NOT NULL,
+  amount_minor INTEGER NOT NULL,
+  imported_at INTEGER NOT NULL,
+  actor_id INTEGER NULL
+);
+CREATE INDEX IF NOT EXISTS ix_statement_batch_scope ON statement_batches (bill_date, provider_pid, id);
+CREATE TABLE IF NOT EXISTS statement_lines (
+  batch_id INTEGER NOT NULL REFERENCES statement_batches(id),
+  line_no INTEGER NOT NULL,
+  order_id TEXT NOT NULL,
+  trade_no TEXT NOT NULL,
+  amount_minor INTEGER NOT NULL,
+  PRIMARY KEY (batch_id, line_no)
+);
+CREATE TABLE IF NOT EXISTS statement_reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  bill_date TEXT NOT NULL,
+  provider_pid TEXT NOT NULL,
+  batch_id INTEGER NULL,
+  fingerprint TEXT NOT NULL,
+  status TEXT NOT NULL,
+  local_count INTEGER NOT NULL,
+  local_amount INTEGER NOT NULL,
+  upstream_count INTEGER NOT NULL,
+  upstream_amount INTEGER NOT NULL,
+  matched_count INTEGER NOT NULL,
+  issue_count INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_statement_report_scope ON statement_reports (bill_date, provider_pid, id);
+CREATE TABLE IF NOT EXISTS statement_issues (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  report_id INTEGER NOT NULL REFERENCES statement_reports(id),
+  issue_key TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  order_id TEXT NULL,
+  trade_no TEXT NULL,
+  local_amount INTEGER NULL,
+  upstream_amount INTEGER NULL,
+  review_status TEXT NOT NULL DEFAULT 'open',
+  review_note TEXT NULL,
+  reviewed_by INTEGER NULL,
+  reviewed_at INTEGER NULL,
+  UNIQUE (report_id, issue_key)
+);

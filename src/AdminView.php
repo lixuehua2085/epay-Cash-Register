@@ -80,7 +80,8 @@ final class AdminView
         $user = '';
         if ($session) {
             foreach (['orders' => '订单管理', 'apps' => '业务与密钥', 'provider' => '上游设置',
-                'alerts' => '异常告警', 'audit' => '操作记录', 'account' => '账号安全'] as $path => $label) {
+                'statistics' => '业务统计', 'statements' => '每日对账', 'alerts' => '异常告警',
+                'audit' => '操作记录', 'account' => '账号安全'] as $path => $label) {
                 $nav .= '<a href="/admin/' . $path . '"' . ($active === $path ? ' aria-current="page"' : '') .
                     '>' . self::e($label) . '</a>';
             }
@@ -97,6 +98,9 @@ final class AdminView
             '业务与密钥' => '管理各业务的接入地址、API 密钥和通知密钥。',
             '上游设置' => '管理支付上游的商户信息与接口配置。',
             '异常告警' => '查看网关异常、恢复记录与告警投递状态。',
+            '业务统计' => '按日期和业务查看订单、确认金额与通知情况。',
+            '每日对账' => '导入上游账单，查看差异和处理记录。',
+            '对账详情' => '核对上游与网关记录，保存差异处理说明。',
             '操作记录' => '查看管理员登录和配置变更记录。',
             '账号安全' => '管理管理员账号的登录密码。',
             '管理员登录' => '使用管理员账号进入支付网关控制台。',
@@ -121,7 +125,8 @@ final class AdminView
     {
         $messages = ['saved' => '配置已保存。', 'reconciled' => '上游已确认，订单已补单并写入通知队列。',
             'already_paid' => '订单已确认支付。', 'still_pending' => '上游尚未确认支付，订单状态未改变。',
-            'requeued' => '通知已重新加入队列。'];
+            'requeued' => '通知已重新加入队列。', 'statement_imported' => '账单已导入并生成对账报告。',
+            'statement_updated' => '对账报告已更新。', 'statement_reviewed' => '核查记录已保存。'];
         return isset($messages[$notice]) ? '<p role="status" class="notice">' . self::e($messages[$notice]) . '</p>' : '';
     }
 
@@ -300,6 +305,128 @@ final class AdminView
         return self::layout('上游设置', $body, $session, 'provider');
     }
 
+    private static function rate(int $paid, int $created): string
+    {
+        return $created > 0 ? number_format($paid * 100 / $created, 1) . '%' : '—';
+    }
+
+    public static function statistics(array $session, Config $config, array $data): string
+    {
+        $options = '<option value="">全部业务</option>';
+        $appIds = array_unique(array_merge(array_keys($config->apps), array_keys($data['apps']),
+            $data['app'] !== '' ? [$data['app']] : []));
+        sort($appIds);
+        foreach ($appIds as $id) {
+            $options .= '<option value="' . self::e($id) . '"' . ($data['app'] === $id ? ' selected' : '') .
+                '>' . self::e($id) . '</option>';
+        }
+        $body = '<section class="card"><form method="get" action="/admin/statistics" class="filters">' .
+            self::field('开始日期', 'from', $data['from'], 'date') . self::field('结束日期', 'to', $data['to'], 'date') .
+            '<label class="field"><span>业务</span><select name="app">' . $options . '</select></label>' .
+            '<button class="primary" type="submit">查询统计</button></form></section>';
+        $total = $data['total'];
+        $body .= '<div class="metrics">' . self::metric('创建订单', (string)$total['created'], 'orders') .
+            self::metric('确认支付', (string)$total['payments'], 'orders') .
+            self::metric('确认金额', '¥ ' . Money::decimal($total['amount']), 'amount') .
+            self::metric('创建订单成功率', self::rate($total['cohort_paid'], $total['created']), 'amount') .
+            self::metric('失败通知', (string)$total['dead'], 'notice') . '</div>';
+        $body .= '<section class="card"><h2>业务明细</h2><div class="table-wrap"><table><thead><tr>' .
+            '<th>业务</th><th>创建</th><th>成功率</th><th>确认笔数</th><th>确认金额</th><th>通知已送达</th><th>通知待投递</th><th>通知失败</th>' .
+            '</tr></thead><tbody>';
+        foreach ($data['apps'] as $id => $row) {
+            $body .= '<tr><td>' . self::e($id) . '</td><td>' . $row['created'] . '</td><td>' .
+                self::e(self::rate($row['cohort_paid'], $row['created'])) . '</td><td>' . $row['payments'] .
+                '</td><td>¥ ' . Money::decimal($row['amount']) . '</td><td>' . $row['delivered'] .
+                '</td><td>' . $row['pending'] . '</td><td>' . $row['dead'] . '</td></tr>';
+        }
+        if (!$data['apps']) { $body .= '<tr><td colspan="8">所选范围内暂无订单。</td></tr>'; }
+        $body .= '</tbody></table></div></section><section class="card"><h2>每日趋势</h2>' .
+            '<p class="muted">成功率按创建日期统计截至当前已支付的订单。确认笔数和金额按支付确认日期统计，通知状态取当前值。日期使用北京时间。</p>' .
+            '<div class="table-wrap"><table><thead><tr><th>日期</th><th>创建</th><th>成功率</th><th>确认金额</th><th>金额趋势</th></tr></thead><tbody>';
+        $max = max(1, ...array_column($data['days'], 'amount'));
+        foreach ($data['days'] as $date => $row) {
+            $body .= '<tr><td>' . self::e($date) . '</td><td>' . $row['created'] . '</td><td>' .
+                self::e(self::rate($row['cohort_paid'], $row['created'])) . '</td><td>¥ ' . Money::decimal($row['amount']) .
+                '</td><td><meter min="0" max="' . $max . '" value="' . $row['amount'] . '" aria-label="当日确认金额"></meter></td></tr>';
+        }
+        return self::layout('业务统计', $body . '</tbody></table></div></section>', $session, 'statistics');
+    }
+
+    private static function statementStatus(?string $status): string
+    {
+        return ['awaiting_bill' => '等待上游账单', 'matched' => '一致', 'differences' => '存在差异'][$status ?? ''] ?? '等待生成';
+    }
+
+    public static function statements(array $session, Config $config, array $rows, string $notice): string
+    {
+        $date = ReportDate::today()->modify('-1 day')->format('Y-m-d');
+        $pid = ($config->provider['driver'] ?? '') === 'epay' ? (string)$config->provider['pid'] : '';
+        $body = self::notice($notice) . '<section class="card"><h2>导入上游账单</h2>' .
+            '<p class="muted">上传指定日期和商户的已支付交易 CSV。表头为 out_trade_no,trade_no,money，金额单位为元。每次导入会生成新的账单版本。</p>' .
+            '<form method="post" enctype="multipart/form-data" action="/admin/statements/import" class="action-form">' .
+            self::hidden('csrf', $session['csrf']) . self::field('账单日期', 'date', $date, 'date') .
+            self::field('上游商户号', 'pid', $pid) .
+            '<label class="field"><span>CSV 文件</span><input type="file" name="statement" accept=".csv,text/csv" required></label>' .
+            self::password() . '<button class="primary" type="submit">导入并对账</button></form></section>';
+        $body .= '<section class="card"><h2>重新对账</h2>' .
+            self::form($session, 'statement_reconcile', [],
+                self::field('账单日期', 'date', $date, 'date') . self::field('上游商户号', 'pid', $pid),
+                '重新生成报告') . '</section>';
+        $body .= '<section class="card"><h2>每日报告</h2><div class="table-wrap"><table><thead><tr>' .
+            '<th>日期</th><th>上游商户</th><th>状态</th><th>本地金额</th><th>上游金额</th><th>差异数</th></tr></thead><tbody>';
+        foreach ($rows as $row) {
+            $link = $row['report_id'] === null ? self::e($row['bill_date']) :
+                '<a href="/admin/statements/' . (int)$row['report_id'] . '">' . self::e($row['bill_date']) . '</a>';
+            $body .= '<tr><td>' . $link . '</td><td>' . self::e($row['provider_pid']) . '</td><td>' .
+                self::e(self::statementStatus($row['status'])) . '</td><td>¥ ' . Money::decimal((int)$row['local_amount']) .
+                '</td><td>' . ($row['active_batch_id'] === null ? '—' : '¥ ' . Money::decimal((int)$row['upstream_amount'])) .
+                '</td><td>' . (int)$row['issue_count'] . '</td></tr>';
+        }
+        if (!$rows) { $body .= '<tr><td colspan="6">暂无报告。</td></tr>'; }
+        return self::layout('每日对账', $body . '</tbody></table></div></section>', $session, 'statements');
+    }
+
+    public static function statement(array $session, array $data, string $notice): string
+    {
+        $r = $data['report'];
+        $body = self::notice($notice) . '<p><a href="/admin/statements">返回每日对账</a></p>' .
+            '<section class="card"><h2>' . self::e($r['bill_date']) . ' · 商户 ' . self::e($r['provider_pid']) .
+            '</h2><p>' . self::e(self::statementStatus($r['status'])) . ' · 生成于 ' . self::e(self::time($r['created_at'])) .
+            ($data['latest'] ? '' : ' · 历史报告') . '</p></section><div class="metrics">' .
+            self::metric('本地确认金额', '¥ ' . Money::decimal((int)$r['local_amount']), 'amount') .
+            self::metric('上游账单金额', $r['batch_id'] === null ? '—' : '¥ ' . Money::decimal((int)$r['upstream_amount']), 'amount') .
+            self::metric('一致笔数', (string)(int)$r['matched_count'], 'orders') .
+            self::metric('差异数', (string)(int)$r['issue_count'], 'notice') . '</div>';
+        $body .= '<section class="card"><h2>差异记录</h2>';
+        foreach ($data['issues'] as $issue) {
+            $body .= '<article class="event"><h3>' . self::e(DailyStatements::KINDS[$issue['kind']] ?? $issue['kind']) .
+                '</h3><p>网关订单 ' . self::e($issue['order_id'] ?? '—') . '</p><p>上游交易 ' .
+                self::e($issue['trade_no'] ?? '—') . '</p><p>本地 ' .
+                ($issue['local_amount'] === null ? '—' : '¥ ' . Money::decimal((int)$issue['local_amount'])) . ' · 上游 ' .
+                ($issue['upstream_amount'] === null ? '—' : '¥ ' . Money::decimal((int)$issue['upstream_amount'])) .
+                '</p><p>' . ($issue['review_status'] === 'acknowledged' ? '已核查' : '待核查') . ' ' .
+                self::e($issue['review_note'] ?? '') . '</p>';
+            if ($data['latest']) {
+                $next = $issue['review_status'] === 'acknowledged' ? 'open' : 'acknowledged';
+                $body .= self::form($session, 'statement_review',
+                    ['issue_id' => $issue['id'], 'report_id' => $r['id'], 'status' => $next],
+                    self::field('核查说明', 'note', '', 'text', $next === 'acknowledged'),
+                    $next === 'acknowledged' ? '标记已核查' : '重新打开');
+            }
+            $body .= '</article>';
+        }
+        if (!$data['issues']) { $body .= '<p class="muted">本页没有差异记录。</p>'; }
+        $body .= '<div class="pagination">';
+        if ($data['page'] > 1) { $body .= '<a href="?page=' . ($data['page'] - 1) . '">上一页</a>'; }
+        if ($data['page'] * 50 < (int)$r['issue_count']) { $body .= '<a href="?page=' . ($data['page'] + 1) . '">下一页</a>'; }
+        $body .= '</div></section><section class="card"><h2>报告历史</h2><ul>';
+        foreach ($data['history'] as $entry) {
+            $body .= '<li><a href="/admin/statements/' . (int)$entry['id'] . '">' .
+                self::e(self::time($entry['created_at'])) . ' · ' . self::e(self::statementStatus($entry['status'])) . '</a></li>';
+        }
+        return self::layout('对账详情', $body . '</ul></section>', $session, 'statements');
+    }
+
     public static function alerts(array $session, array $data, string $notice): string
     {
         $settings = $data['settings'];
@@ -380,7 +507,10 @@ final class AdminView
             'key_exists' => '密钥编号已存在。', 'app_not_found' => '业务不存在。', 'order_not_queryable' => '订单尚未发起上游支付，无法查单。',
             'query_not_configured' => '该订单的上游未配置查单地址。', 'upstream_query_failed' => '上游查单或金额核对失败，订单未被强制修改。',
             'event_not_dead' => '通知不处于可重投的失败状态。', 'password_mismatch' => '两次新密码不一致。',
-            'invalid_password' => '密码须为 12 至 72 字节。', 'route_not_found' => '页面不存在。'];
+            'invalid_password' => '密码须为 12 至 72 字节。', 'route_not_found' => '页面不存在。',
+            'invalid_statement' => '账单或日期无效。请检查商户号、CSV 格式和文件大小。',
+            'invalid_filter' => '查询范围无效。统计最多查询 90 天，结束日期不能晚于今天。',
+            'report_not_found' => '对账报告或差异记录不存在。'];
         $body = '<section class="card narrow"><p role="alert" class="alert">' . self::e($messages[$code] ?? '请求未完成，请检查输入或稍后重试。') .
             '</p><p><a href="' . ($session ? '/admin/orders' : '/admin/login') . '">返回管理入口</a></p></section>';
         return self::layout('操作未完成', $body, $session);

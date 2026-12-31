@@ -74,5 +74,18 @@ final class Database
                 $this->pdo->exec($sql);
             }
         }
+        if ($this->driver === 'mysql') {
+            $indexes = ['ix_orders_created_app' => 'created_at, app_id', 'ix_orders_paid_app' => 'paid_at, app_id'];
+            $stmt = $this->pdo->prepare(
+                "SELECT COUNT(*) FROM information_schema.statistics
+                 WHERE table_schema = DATABASE() AND table_name = 'orders' AND index_name = ?"
+            );
+            foreach ($indexes as $name => $columns) {
+                $stmt->execute([$name]);
+                if ((int)$stmt->fetchColumn() === 0) {
+                    $this->pdo->exec("ALTER TABLE orders ADD INDEX $name ($columns), ALGORITHM=INPLACE, LOCK=NONE");
+                }
+            }
+        }
     }
 }

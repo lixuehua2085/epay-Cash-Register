@@ -317,6 +317,7 @@ require __DIR__ . '/page-proxy.php';
 require __DIR__ . '/admin.php';
 require __DIR__ . '/epay-compat.php';
 require __DIR__ . '/qr-payment.php';
+require __DIR__ . '/statements.php';
 
 echo "$passed passed, $failed failed\n";
 exit($failed === 0 ? 0 : 1);

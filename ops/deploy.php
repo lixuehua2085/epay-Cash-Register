@@ -179,7 +179,8 @@ try {
         }
     }
     foreach (['pay-gateway-reconcile.service.in', 'pay-gateway-reconcile.timer.in',
-        'pay-gateway-alerts.service.in', 'pay-gateway-alerts.timer.in'] as $name) {
+        'pay-gateway-alerts.service.in', 'pay-gateway-alerts.timer.in',
+        'pay-gateway-statements.service.in', 'pay-gateway-statements.timer.in'] as $name) {
         $files['ops/' . $name] = $source . '/ops/' . $name;
     }
     foreach (['index.php', 'submit.php', 'mapi.php', 'api.php', 'checkout.css', 'submit.js', 'admin.css',

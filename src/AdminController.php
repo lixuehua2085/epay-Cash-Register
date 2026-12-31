@@ -40,6 +40,30 @@ final class AdminController
             if (!$session) {
                 return Response::redirect('/admin/login');
             }
+            if ($request->method === 'POST' && $path === '/admin/statements/import' && $query === '') {
+                $form = $request->post;
+                if (!isset($form['csrf']) || !is_string($form['csrf']) || !hash_equals($session['csrf'], $form['csrf'])) {
+                    throw new HttpError(403, 'invalid_csrf');
+                }
+                if (!is_string($form['password'] ?? null) || !is_string($form['date'] ?? null) ||
+                    !is_string($form['pid'] ?? null)) { throw new HttpError(400, 'invalid_statement'); }
+                $this->auth->confirm($session, $form['password'], $request->remoteAddress);
+                $file = $request->files['statement'] ?? [];
+                if (($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK ||
+                    !is_string($file['tmp_name'] ?? null) || !is_uploaded_file($file['tmp_name']) ||
+                    (int)($file['size'] ?? 0) < 1 || (int)$file['size'] > DailyStatements::MAX_BYTES) {
+                    throw new HttpError(400, 'invalid_statement');
+                }
+                $stream = fopen($file['tmp_name'], 'rb');
+                if ($stream === false) { throw new HttpError(400, 'invalid_statement'); }
+                try {
+                    $id = (new DailyStatements($this->config, $this->db))
+                        ->import($form['date'] ?? '', $form['pid'] ?? '', $stream, (int)$session['user_id']);
+                } catch (\InvalidArgumentException) {
+                    throw new HttpError(400, 'invalid_statement');
+                } finally { fclose($stream); }
+                return Response::redirect('/admin/statements/' . $id . '?notice=statement_imported');
+            }
             if ($request->method === 'POST' && $path === '/admin/action' && $query === '') {
                 $form = Form::fromPost($request);
                 if (!isset($form['csrf']) || !hash_equals($session['csrf'], $form['csrf'])) {
@@ -52,6 +76,22 @@ final class AdminController
                 }
                 $this->auth->confirm($session, $form['password'] ?? '', $request->remoteAddress);
                 $actor = (int)$session['user_id'];
+                if ($action === 'statement_reconcile') {
+                    try {
+                        $id = (new DailyStatements($this->config, $this->db))->reconcile($form['date'] ?? '', $form['pid'] ?? '');
+                    } catch (\InvalidArgumentException) { throw new HttpError(400, 'invalid_statement'); }
+                    AdminAudit::record($this->db, $actor, 'statement_reconciled', $form['date'] . ' ' . $form['pid']);
+                    return Response::redirect('/admin/statements/' . $id . '?notice=statement_updated');
+                }
+                if ($action === 'statement_review') {
+                    $issue = $form['issue_id'] ?? ''; $report = $form['report_id'] ?? '';
+                    if (!preg_match('/^[1-9][0-9]{0,14}$/D', $issue) || !preg_match('/^[1-9][0-9]{0,14}$/D', $report)) {
+                        throw new HttpError(400, 'invalid_statement');
+                    }
+                    (new DailyStatements($this->config, $this->db))->review((int)$issue, (int)$report, $form['status'] ?? '',
+                        $form['note'] ?? '', $actor);
+                    return Response::redirect('/admin/statements/' . $report . '?notice=statement_reviewed');
+                }
                 if ($action === 'password_change') {
                     if (($form['new_password'] ?? '') !== ($form['confirm_password'] ?? '')) {
                         throw new HttpError(400, 'password_mismatch');
@@ -98,6 +138,30 @@ final class AdminController
                 parse_str($query, $params);
             }
             $notice = is_string($params['notice'] ?? null) ? $params['notice'] : '';
+            if ($path === '/admin/statistics') {
+                $today = ReportDate::today();
+                foreach (['from', 'to', 'app'] as $key) {
+                    if (isset($params[$key]) && !is_string($params[$key])) { throw new HttpError(400, 'invalid_filter'); }
+                }
+                try {
+                    $data = (new BusinessStatistics($this->db))->report(
+                        $params['from'] ?? $today->modify('-6 days')->format('Y-m-d'),
+                        $params['to'] ?? $today->format('Y-m-d'), $params['app'] ?? '');
+                } catch (\InvalidArgumentException) { throw new HttpError(400, 'invalid_filter'); }
+                return Response::html(AdminView::statistics($session, $this->config, $data));
+            }
+            if ($path === '/admin/statements') {
+                return Response::html(AdminView::statements($session, $this->config,
+                    (new DailyStatements($this->config, $this->db))->listing(), $notice));
+            }
+            if (preg_match('~^/admin/statements/([1-9][0-9]{0,14})$~D', $path, $m)) {
+                $page = $params['page'] ?? '1';
+                if (!is_string($page) || !preg_match('/^[1-9][0-9]{0,4}$/D', $page)) {
+                    throw new HttpError(400, 'invalid_filter');
+                }
+                $data = (new DailyStatements($this->config, $this->db))->detail((int)$m[1], (int)$page);
+                return Response::html(AdminView::statement($session, $data, $notice));
+            }
             if ($path === '/admin' || $path === '/admin/' || $path === '/admin/orders') {
                 $data = $this->orderList($params);
                 return Response::html(AdminView::orders($session, $this->config, $data, $notice));

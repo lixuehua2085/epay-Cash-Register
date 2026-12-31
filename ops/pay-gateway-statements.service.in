@@ -1,0 +1,14 @@
+[Unit]
+Description=Payment gateway daily statements
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=@USER@
+Group=@GROUP@
+WorkingDirectory=@ROOT@
+ExecStart=@PHP@ @ROOT@/bin/daily-statements.php
+TimeoutStartSec=600
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
